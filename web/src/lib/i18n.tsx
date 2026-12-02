@@ -800,6 +800,18 @@ const translations: Record<string, string> = {
   "Đã vô hiệu hóa quản trị viên nền tảng": "Platform administrator disabled",
   "Đã kích hoạt lại quản trị viên nền tảng": "Platform administrator reactivated",
   "Đã đổi mật khẩu quản trị viên nền tảng": "Platform administrator password changed",
+  "Đã tạo tổ chức": "Organization created",
+  "Tạo tổ chức": "Create organization",
+  "Tạo tổ chức mới": "New organization",
+  "Tổ chức được tạo kèm một chủ sở hữu (Owner). Owner đăng nhập để mời thành viên và phân quyền trong tổ chức.": "Each organization is created with an owner, who signs in to invite members and assign roles.",
+  "Tên tổ chức": "Organization name",
+  "Họ và tên chủ sở hữu": "Owner full name",
+  "Email chủ sở hữu": "Owner email",
+  "Nếu email đã có tài khoản trong hệ thống, người đó được thêm làm Owner và giữ mật khẩu cũ; có thể bỏ trống họ tên và mật khẩu. Email phải khác email quản trị viên nền tảng.": "If the email already has an account, that person becomes the owner and keeps their password; name and password can be left blank. The email must differ from any platform administrator email.",
+  "Owner mới có thể đăng nhập bằng email và mật khẩu tạm thời vừa nhập:": "The new owner can sign in with the email and temporary password you entered:",
+  "Đã thêm tài khoản có sẵn làm Owner:": "Existing account added as owner:",
+  "Thêm quản trị viên nền tảng": "Add platform administrator",
+  "Quản trị viên nền tảng quản lý mọi tổ chức và không thuộc tổ chức nào. Để thêm người vào một tổ chức, Owner của tổ chức đó mời từ trang Quản trị của tổ chức.": "Platform administrators manage all organizations and do not belong to any. To add people to an organization, its owner invites them from the organization's Admin page.",
 };
 
 const LanguageContext = createContext<LanguageContextValue | null>(null);

@@ -244,6 +244,77 @@ public static class PlatformAdminEndpoints
             return Results.Ok(new { organizationId, status = request.Status });
         });
 
+        platform.MapPost("/organizations", async (PlatformOrganizationCreateRequest request, ClaimsPrincipal principal,
+            DeskDb db, PasswordHasher<DeskUser> hasher, AuditWriter audit) =>
+        {
+            var actor = await ActiveAdminAsync(principal, db);
+            if (actor is null) return Results.Forbid();
+
+            var organizationName = request.Name?.Trim();
+            var email = request.OwnerEmail?.Trim().ToLowerInvariant();
+            if (string.IsNullOrWhiteSpace(organizationName) || organizationName.Length > 120 || !IsValidEmail(email))
+                return Results.BadRequest(new { message = "Nhập tên tổ chức (tối đa 120 ký tự) và email chủ sở hữu hợp lệ." });
+            if (await db.PlatformAdmins.Find(x => x.Email == email).AnyAsync())
+                return Results.Conflict(new { message = "Email này đang dùng cho quản trị viên nền tảng; hãy dùng email khác cho chủ sở hữu tổ chức." });
+
+            // Email đã có tài khoản tổ chức: thêm người đó làm Owner, giữ nguyên mật khẩu hiện tại.
+            var owner = await db.Users.Find(x => x.Email == email).FirstOrDefaultAsync();
+            var createdOwner = false;
+            if (owner is null)
+            {
+                var ownerName = request.OwnerName?.Trim();
+                if (string.IsNullOrWhiteSpace(ownerName) || ownerName.Length > 100
+                    || string.IsNullOrWhiteSpace(request.OwnerPassword) || request.OwnerPassword.Length is < 12 or > 256)
+                    return Results.BadRequest(new { message = "Chủ sở hữu mới cần họ tên (tối đa 100 ký tự) và mật khẩu tạm thời từ 12 đến 256 ký tự." });
+                owner = new DeskUser { Email = email!, DisplayName = ownerName };
+                owner.PasswordHash = hasher.HashPassword(owner, request.OwnerPassword);
+                createdOwner = true;
+            }
+
+            var baseSlug = Slugs.Create(organizationName);
+            if (string.IsNullOrEmpty(baseSlug)) baseSlug = "to-chuc";
+            if (baseSlug.Length > 60) baseSlug = baseSlug[..60].Trim('-');
+            var slug = baseSlug;
+            for (var suffix = 2; await db.Organizations.Find(x => x.Slug == slug).AnyAsync(); suffix++)
+                slug = $"{baseSlug}-{suffix}";
+
+            if (createdOwner)
+            {
+                try
+                {
+                    await db.Users.InsertOneAsync(owner);
+                }
+                catch (MongoWriteException exception) when (exception.WriteError?.Category == ServerErrorCategory.DuplicateKey)
+                {
+                    return Results.Conflict(new { message = "Email chủ sở hữu vừa được tạo ở nơi khác. Hãy thử lại." });
+                }
+            }
+
+            var organization = new DeskOrganization { Name = organizationName, Slug = slug, CreatedAt = DateTime.UtcNow };
+            await db.Organizations.InsertOneAsync(organization);
+            var roles = DefaultRoles.Create(organization.Id);
+            await db.Roles.InsertManyAsync(roles);
+            await db.Memberships.InsertOneAsync(new DeskMembership
+            {
+                OrganizationId = organization.Id,
+                UserId = owner.Id,
+                Department = "Ban điều hành",
+                RoleIds = [roles.Single(r => r.Key == RoleKeys.Owner).Id]
+            });
+
+            await audit.WriteAsync(organization.Id, owner.Id, "organization.bootstrap", organization.Id);
+            await WriteAuditAsync(db, actor, "organization.created", organization.Id,
+                $"{organization.Name} · Owner: {owner.Email}{(createdOwner ? " (tài khoản mới)" : " (tài khoản có sẵn)")}");
+            return Results.Created($"/api/platform/organizations/{organization.Id}", new
+            {
+                id = organization.Id,
+                name = organization.Name,
+                slug = organization.Slug,
+                owner = new { name = owner.DisplayName, email = owner.Email },
+                ownerCreated = createdOwner
+            });
+        });
+
         platform.MapGet("/administrators", async (ClaimsPrincipal principal, DeskDb db) =>
         {
             if (await ActiveAdminAsync(principal, db) is null) return Results.Forbid();
@@ -405,4 +476,5 @@ public static class PlatformAdminEndpoints
     public sealed record PlatformAdminCreateRequest(string? Email, string? DisplayName, string? Password);
     public sealed record PlatformChangePasswordRequest(string? CurrentPassword, string? NewPassword);
     public sealed record PlatformStatusRequest(string? Status, string? Reason);
+    public sealed record PlatformOrganizationCreateRequest(string? Name, string? OwnerEmail, string? OwnerName, string? OwnerPassword);
 }

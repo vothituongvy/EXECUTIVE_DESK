@@ -5,7 +5,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { Icon, IconName } from "@/components/icons";
-import { AdministratorsPanel, OverviewPanel, PasswordPanel } from "@/components/platform-admin/panels";
+import { AdministratorsPanel, CreateOrganizationPanel, OverviewPanel, PasswordPanel } from "@/components/platform-admin/panels";
 import { Footer } from "@/components/shell";
 import { Avatar } from "@/components/ui";
 import { ApiError, createPlatformClient, loadPlatformSession, PlatformAdminInfo, PlatformAuditEntry, PlatformOrganization, PlatformOverview, PlatformSession, savePlatformSession } from "@/lib/api";
@@ -16,6 +16,7 @@ type ConsoleTab = "overview" | "organizations" | "administrators" | "audit" | "a
 const auditActionLabels: Record<string, string> = {
   "organization.suspended": "Đã tạm ngưng tổ chức",
   "organization.active": "Đã kích hoạt lại tổ chức",
+  "organization.created": "Đã tạo tổ chức",
   "platform_admin.bootstrap": "Đã khởi tạo quản trị viên nền tảng",
   "platform_admin.created": "Đã tạo quản trị viên nền tảng",
   "platform_admin.suspended": "Đã vô hiệu hóa quản trị viên nền tảng",
@@ -72,6 +73,7 @@ function PlatformConsole({ session, onSignOut }: { session: PlatformSession; onS
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [creatingOrganization, setCreatingOrganization] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const skipOrganizationLoad = useRef(false);
 
@@ -336,14 +338,34 @@ function PlatformConsole({ session, onSignOut }: { session: PlatformSession; onS
           : overview ? <OverviewPanel overview={overview} recentActivity={recentActivity} recentActivityLoading={recentActivityLoading}
             date={date} onViewAudit={() => navigateTab("audit")} /> : <section className="card platform-panel"><p className="platform-empty">{t("Chưa có dữ liệu thống kê.")}</p></section>)}
 
+        {tab === "organizations" && creatingOrganization && <CreateOrganizationPanel
+          onCancel={() => setCreatingOrganization(false)}
+          onCreate={async (data) => {
+            setError("");
+            setNotice("");
+            try {
+              const created = await client.post<{ name: string; owner: { email: string }; ownerCreated: boolean }>("/api/platform/organizations", data);
+              setNotice(`${t("Đã tạo tổ chức")} "${created.name}". ${created.ownerCreated ? t("Owner mới có thể đăng nhập bằng email và mật khẩu tạm thời vừa nhập:") : t("Đã thêm tài khoản có sẵn làm Owner:")} ${created.owner.email}`);
+              setCreatingOrganization(false);
+              await loadOrganizations(query, organizationStatus);
+              await loadAudit();
+              await loadOverview();
+              return true;
+            } catch (cause) {
+              handleError(cause);
+              return false;
+            }
+          }}
+        />}
+
         {tab === "organizations" && (
           <section className="card platform-panel">
             <div className="platform-panel-heading">
               <div><h2>{t("Tổ chức")}</h2><p>{t("Tìm kiếm, xem người quản trị liên hệ và thay đổi trạng thái tổ chức.")}</p></div>
-              <span className="badge tone-blue">{organizations.length} / 300</span>
+              <div className="platform-heading-actions"><span className="badge tone-blue">{organizations.length} / 300</span><button type="button" className="btn primary small" onClick={() => { setCreatingOrganization((open) => !open); setError(""); setNotice(""); }}><Icon name="plus" size={16} />{t("Tạo tổ chức")}</button></div>
             </div>
             <form className="platform-filters" onSubmit={(event) => { event.preventDefault(); const search = queryInput.trim(); setQuery(search); void loadOrganizations(search, organizationStatus); }}>
-              <label className="platform-search"><Icon name="search" size={16} /><input aria-label={t("Tìm theo tên hoặc mã tổ chức")} value={queryInput} onChange={(event) => setQueryInput(event.target.value)} /></label>
+              <label className="platform-search"><Icon name="search" size={16} /><input aria-label={t("Tìm theo tên hoặc mã tổ chức")} placeholder={t("Tìm theo tên hoặc mã tổ chức")} value={queryInput} onChange={(event) => setQueryInput(event.target.value)} /></label>
               <select aria-label={t("Lọc trạng thái tổ chức")} value={organizationStatus} onChange={(event) => setOrganizationStatus(event.target.value)}>
                 <option value="">{t("Tất cả trạng thái")}</option><option value="active">{t("Đang hoạt động")}</option><option value="suspended">{t("Đang tạm ngưng")}</option>
               </select>

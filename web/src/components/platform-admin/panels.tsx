@@ -134,7 +134,7 @@ export function AdministratorsPanel({ administrators, currentId, loading, onCrea
         ))}
       </div>
       <div className="card platform-panel">
-        <div className="platform-panel-heading"><div><h2>{t("Thêm quản trị viên")}</h2><p>{t("Chia sẻ mật khẩu ban đầu an toàn và yêu cầu đổi sau khi đăng nhập.")}</p></div></div>
+        <div className="platform-panel-heading"><div><h2>{t("Thêm quản trị viên nền tảng")}</h2><p>{t("Quản trị viên nền tảng quản lý mọi tổ chức và không thuộc tổ chức nào. Để thêm người vào một tổ chức, Owner của tổ chức đó mời từ trang Quản trị của tổ chức.")}</p></div></div>
         <form className="form" onSubmit={submit}>
           <label>{t("Họ và tên")}<input required maxLength={100} value={displayName} onChange={(event) => setDisplayName(event.target.value)} /></label>
           <label>{t("Email")}<input type="email" required maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} /></label>
@@ -184,6 +184,52 @@ export function PasswordPanel({ onChangePassword }: {
         <label>{t("Xác nhận mật khẩu mới")}<input type="password" autoComplete="new-password" required minLength={12} maxLength={256} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} /></label>
         {passwordError && <div className="alert error" role="alert"><Icon name="alert" /><span>{passwordError}</span></div>}
         <button className="btn primary" disabled={changingPassword}>{changingPassword ? t("Đang lưu…") : t("Đổi mật khẩu")}</button>
+      </form>
+    </section>
+  );
+}
+
+export function CreateOrganizationPanel({ onCreate, onCancel }: {
+  onCreate: (data: { name: string; ownerEmail: string; ownerName: string; ownerPassword: string }) => Promise<boolean>;
+  onCancel: () => void;
+}) {
+  const { t } = useLanguage();
+  const [name, setName] = useState("");
+  const [ownerName, setOwnerName] = useState("");
+  const [ownerEmail, setOwnerEmail] = useState("");
+  const [ownerPassword, setOwnerPassword] = useState("");
+  const [creating, setCreating] = useState(false);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setCreating(true);
+    try {
+      if (await onCreate({ name, ownerEmail, ownerName, ownerPassword })) {
+        setName("");
+        setOwnerName("");
+        setOwnerEmail("");
+        setOwnerPassword("");
+      }
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  return (
+    <section className="card platform-panel platform-create-organization">
+      <div className="platform-panel-heading">
+        <div><h2>{t("Tạo tổ chức mới")}</h2><p>{t("Tổ chức được tạo kèm một chủ sở hữu (Owner). Owner đăng nhập để mời thành viên và phân quyền trong tổ chức.")}</p></div>
+      </div>
+      <form className="form platform-create-form" onSubmit={submit}>
+        <label className="platform-create-full">{t("Tên tổ chức")}<input required maxLength={120} value={name} onChange={(event) => setName(event.target.value)} /></label>
+        <label>{t("Họ và tên chủ sở hữu")}<input maxLength={100} value={ownerName} onChange={(event) => setOwnerName(event.target.value)} /></label>
+        <label>{t("Email chủ sở hữu")}<input type="email" required maxLength={254} value={ownerEmail} onChange={(event) => setOwnerEmail(event.target.value)} /></label>
+        <label className="platform-create-full">{t("Mật khẩu tạm thời (tối thiểu 12 ký tự)")}<input type="password" minLength={12} maxLength={256} autoComplete="new-password" value={ownerPassword} onChange={(event) => setOwnerPassword(event.target.value)} /></label>
+        <p className="platform-create-hint platform-create-full">{t("Nếu email đã có tài khoản trong hệ thống, người đó được thêm làm Owner và giữ mật khẩu cũ; có thể bỏ trống họ tên và mật khẩu. Email phải khác email quản trị viên nền tảng.")}</p>
+        <div className="platform-create-actions platform-create-full">
+          <button type="button" className="btn" onClick={onCancel} disabled={creating}>{t("Hủy")}</button>
+          <button className="btn primary" disabled={creating}>{creating ? t("Đang tạo…") : t("Tạo tổ chức")}</button>
+        </div>
       </form>
     </section>
   );
