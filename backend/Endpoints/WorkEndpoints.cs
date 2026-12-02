@@ -79,7 +79,7 @@ public static class WorkEndpoints
 
         // ═════════════ CÔNG VIỆC ═════════════
         // view: mine (giao cho tôi) | assigned_by_me (tôi/lãnh đạo tôi hỗ trợ giao) | all (toàn bộ trong phạm vi quyền)
-        org.MapGet("/tasks", async (string organizationId, string? view, string? status, string? q, ClaimsPrincipal principal,
+        org.MapGet("/tasks", async (string organizationId, string? view, string? status, string? q, string? projectId, ClaimsPrincipal principal,
             AccessControl access, DeskDb db) =>
         {
             var ctx = await access.ForRequestAsync(principal, organizationId);
@@ -93,10 +93,12 @@ public static class WorkEndpoints
             else if (view == "assigned_by_me") filter &= (t.In(x => x.CreatedBy, ctx.People) | t.In(x => x.RequestedBy, ctx.People)) & t.Ne(x => x.AssigneeId, ctx.UserId);
             if (status == "open") filter &= t.Ne(x => x.Status, TaskStatuses.Done);
             else if (!string.IsNullOrEmpty(status) && TaskStatuses.All.Contains(status)) filter &= t.Eq(x => x.Status, status);
+            if (!string.IsNullOrWhiteSpace(projectId)) filter &= t.Eq(x => x.ProjectId, projectId);
             if (!string.IsNullOrWhiteSpace(q))
                 filter &= t.Regex(x => x.Title, new MongoDB.Bson.BsonRegularExpression(System.Text.RegularExpressions.Regex.Escape(q.Trim()), "i"));
 
-            var list = await db.Tasks.Find(filter).SortByDescending(x => x.UpdatedAt).Limit(300).ToListAsync();
+            var list = await db.Tasks.Find(filter).SortByDescending(x => x.UpdatedAt)
+                .Limit(string.IsNullOrWhiteSpace(projectId) ? 300 : 1000).ToListAsync();
             var names = await db.NamesAsync(list.SelectMany(TaskPeople));
             return Results.Ok(new
             {
@@ -121,6 +123,17 @@ public static class WorkEndpoints
             if (assigneeId != ctx.UserId && !CoversMember(ctx.Scope("tasks.assign"), ctx, assignee))
                 return Denied("Bạn không có quyền giao việc cho người này.");
 
+            DeskProject? project = null;
+            if (!string.IsNullOrWhiteSpace(request.ProjectId))
+            {
+                project = await db.Projects.Find(x => x.OrganizationId == organizationId && x.Id == request.ProjectId && !x.Archived).FirstOrDefaultAsync();
+                if (project is null) return Invalid("Dự án không tồn tại hoặc đã lưu trữ.");
+                if (!Covers(ctx.Scope("tasks.create"), ctx, project.Department, [project.CreatedBy]))
+                    return Denied("Bạn không có quyền tạo việc trong dự án này.");
+                if (!string.IsNullOrEmpty(project.Department) && project.Department != assignee.Department)
+                    return Invalid("Dự án chỉ nhận công việc thuộc phòng ban của dự án.");
+            }
+
             var requestedBy = string.IsNullOrWhiteSpace(request.RequestedBy) ? ctx.UserId : request.RequestedBy;
             if (requestedBy != ctx.UserId && !ctx.SupportsUserIds.Contains(requestedBy))
                 return Denied("Bạn chỉ tạo việc thay cho lãnh đạo mà mình hỗ trợ.");
@@ -140,6 +153,7 @@ public static class WorkEndpoints
                 AssigneeId = assigneeId,
                 WatcherIds = watchers,
                 Department = assignee.Department,
+                ProjectId = project?.Id,
                 Priority = Priorities.Contains(request.Priority) ? request.Priority! : "normal",
                 DueAt = request.DueAt?.ToUniversalTime()
             };
@@ -169,7 +183,8 @@ public static class WorkEndpoints
                 task.CompletedAt = request.Status == TaskStatuses.Done ? DateTime.UtcNow : null;
                 changes.Add($"status={request.Status}");
             }
-            if (request.Title is not null || request.Description is not null || request.DueAt is not null || request.Priority is not null)
+            if (request.Title is not null || request.Description is not null || request.DueAt is not null
+                || request.Priority is not null || request.ProjectId is not null)
             {
                 if (!caps.CanEdit) return Denied("Chỉ người giao việc hoặc quản lý mới sửa được nội dung, hạn và mức ưu tiên.");
                 if (request.Title is not null)
@@ -181,6 +196,24 @@ public static class WorkEndpoints
                 if (request.Description is not null) task.Description = Trim(request.Description, 4000);
                 if (request.DueAt is not null) task.DueAt = request.DueAt.Value.ToUniversalTime();
                 if (request.Priority is not null && Priorities.Contains(request.Priority)) task.Priority = request.Priority;
+                if (request.ProjectId is not null)
+                {
+                    if (string.IsNullOrWhiteSpace(request.ProjectId))
+                    {
+                        task.ProjectId = null;
+                    }
+                    else
+                    {
+                        var project = await db.Projects.Find(x =>
+                            x.OrganizationId == organizationId && x.Id == request.ProjectId && !x.Archived).FirstOrDefaultAsync();
+                        if (project is null) return Invalid("Dự án không tồn tại hoặc đã lưu trữ.");
+                        if (!Covers(ctx.Scope("tasks.update"), ctx, project.Department, [project.CreatedBy]))
+                            return Denied("Bạn không có quyền chuyển công việc vào dự án này.");
+                        if (!string.IsNullOrEmpty(project.Department) && project.Department != task.Department)
+                            return Invalid("Dự án chỉ nhận công việc thuộc phòng ban của dự án.");
+                        task.ProjectId = project.Id;
+                    }
+                }
                 changes.Add("details");
             }
             if (request.AssigneeId is not null && request.AssigneeId != task.AssigneeId)
@@ -204,6 +237,64 @@ public static class WorkEndpoints
             await notifier.ToUsersAsync(organizationId,
                 TaskPeople(task).Where(x => x != ctx.UserId), "task.updated", new { task.Id, task.Title, task.Status, by = ctx.UserId });
             return Results.Ok(dto);
+        });
+
+        org.MapPost("/tasks/{taskId}/checklist", async (string organizationId, string taskId, CreateChecklistItemRequest request,
+            ClaimsPrincipal principal, AccessControl access, DeskDb db, AuditWriter audit) =>
+        {
+            var ctx = await access.ForRequestAsync(principal, organizationId);
+            if (ctx is null) return NotMember();
+            var task = await db.Tasks.Find(TaskVisibility(ctx, ctx.Scope("tasks.view"))
+                & Builders<DeskTask>.Filter.Eq(x => x.Id, taskId)).FirstOrDefaultAsync();
+            if (task is null) return Results.NotFound();
+            if (!TaskCapabilities(task, ctx).CanEdit) return Denied("Bạn không có quyền sửa checklist công việc này.");
+            var title = Trim(request.Title, 200);
+            if (title.Length < 1) return Invalid("Tên mục checklist không được để trống.");
+            if (task.Checklist.Count >= 30) return Invalid("Mỗi công việc có thể có tối đa 30 mục checklist.");
+            var item = new DeskTaskChecklistItem { Title = title };
+            task.Checklist.Add(item);
+            task.UpdatedAt = DateTime.UtcNow;
+            await db.Tasks.ReplaceOneAsync(x => x.Id == task.Id, task);
+            await audit.WriteAsync(organizationId, ctx.UserId, "task.checklist_item_created", task.Id, title);
+            var names = await db.NamesAsync(TaskPeople(task));
+            return Results.Created($"/api/organizations/{organizationId}/tasks/{task.Id}/checklist/{item.Key}", TaskDto(task, ctx, names));
+        });
+
+        org.MapPatch("/tasks/{taskId}/checklist/{itemKey}", async (string organizationId, string taskId, string itemKey,
+            UpdateChecklistItemRequest request, ClaimsPrincipal principal, AccessControl access, DeskDb db, AuditWriter audit) =>
+        {
+            var ctx = await access.ForRequestAsync(principal, organizationId);
+            if (ctx is null) return NotMember();
+            var task = await db.Tasks.Find(TaskVisibility(ctx, ctx.Scope("tasks.view"))
+                & Builders<DeskTask>.Filter.Eq(x => x.Id, taskId)).FirstOrDefaultAsync();
+            if (task is null) return Results.NotFound();
+            var item = task.Checklist.FirstOrDefault(x => x.Key == itemKey);
+            if (item is null) return Results.NotFound();
+            if (!TaskCapabilities(task, ctx).CanChangeStatus) return Denied("Bạn không có quyền cập nhật checklist công việc này.");
+            item.Done = request.Done;
+            task.UpdatedAt = DateTime.UtcNow;
+            await db.Tasks.ReplaceOneAsync(x => x.Id == task.Id, task);
+            await audit.WriteAsync(organizationId, ctx.UserId, "task.checklist_item_updated", task.Id, item.Title);
+            var names = await db.NamesAsync(TaskPeople(task));
+            return Results.Ok(TaskDto(task, ctx, names));
+        });
+
+        org.MapDelete("/tasks/{taskId}/checklist/{itemKey}", async (string organizationId, string taskId, string itemKey,
+            ClaimsPrincipal principal, AccessControl access, DeskDb db, AuditWriter audit) =>
+        {
+            var ctx = await access.ForRequestAsync(principal, organizationId);
+            if (ctx is null) return NotMember();
+            var task = await db.Tasks.Find(TaskVisibility(ctx, ctx.Scope("tasks.view"))
+                & Builders<DeskTask>.Filter.Eq(x => x.Id, taskId)).FirstOrDefaultAsync();
+            if (task is null) return Results.NotFound();
+            var item = task.Checklist.FirstOrDefault(x => x.Key == itemKey);
+            if (item is null) return Results.NotFound();
+            if (!TaskCapabilities(task, ctx).CanEdit) return Denied("Bạn không có quyền sửa checklist công việc này.");
+            task.Checklist.Remove(item);
+            task.UpdatedAt = DateTime.UtcNow;
+            await db.Tasks.ReplaceOneAsync(x => x.Id == task.Id, task);
+            await audit.WriteAsync(organizationId, ctx.UserId, "task.checklist_item_deleted", task.Id, item.Title);
+            return Results.NoContent();
         });
 
         org.MapDelete("/tasks/{taskId}", async (string organizationId, string taskId, ClaimsPrincipal principal,
@@ -517,7 +608,7 @@ public static class WorkEndpoints
     private static IEnumerable<string> TaskPeople(DeskTask task) =>
         new[] { task.AssigneeId, task.CreatedBy, task.RequestedBy }.Concat(task.WatcherIds).Where(x => !string.IsNullOrEmpty(x)).Distinct();
 
-    private static FilterDefinition<DeskTask> TaskVisibility(MemberContext ctx, DataScope scope)
+    public static FilterDefinition<DeskTask> TaskVisibility(MemberContext ctx, DataScope scope)
     {
         var f = Builders<DeskTask>.Filter;
         var people = ctx.People;
@@ -562,6 +653,7 @@ public static class WorkEndpoints
         return new
         {
             task.Id, task.Title, task.Description, task.Status, task.Priority, task.DueAt, task.Department,
+            task.ProjectId, checklist = task.Checklist,
             task.AssigneeId, task.CreatedBy, task.RequestedBy, task.CreatedAt, task.UpdatedAt, task.CompletedAt,
             assigneeName = names.GetValueOrDefault(task.AssigneeId, ""),
             requestedByName = names.GetValueOrDefault(task.RequestedBy, ""),
@@ -576,7 +668,7 @@ public static class WorkEndpoints
 
     // ───────────── Quy tắc lịch họp ─────────────
 
-    private static FilterDefinition<DeskMeeting> MeetingVisibility(MemberContext ctx, DataScope scope)
+    public static FilterDefinition<DeskMeeting> MeetingVisibility(MemberContext ctx, DataScope scope)
     {
         var f = Builders<DeskMeeting>.Filter;
         var people = ctx.People;

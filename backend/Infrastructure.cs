@@ -20,6 +20,8 @@ public sealed class DeskDb(IMongoDatabase database)
     public IMongoCollection<DeskAuditLog> Audits => database.GetCollection<DeskAuditLog>("audit_logs");
     public IMongoCollection<DeskDelegation> Delegations => database.GetCollection<DeskDelegation>("delegations");
     public IMongoCollection<DeskTask> Tasks => database.GetCollection<DeskTask>("tasks");
+    public IMongoCollection<DeskProject> Projects => database.GetCollection<DeskProject>("projects");
+    public IMongoCollection<DeskDocument> Documents => database.GetCollection<DeskDocument>("documents");
     public IMongoCollection<DeskMeeting> Meetings => database.GetCollection<DeskMeeting>("meetings");
     public IMongoCollection<DeskApproval> Approvals => database.GetCollection<DeskApproval>("approvals");
 
@@ -43,6 +45,14 @@ public sealed class DeskDb(IMongoDatabase database)
             Builders<DeskTask>.IndexKeys.Ascending(x => x.OrganizationId).Ascending(x => x.AssigneeId).Ascending(x => x.Status)));
         await Tasks.Indexes.CreateOneAsync(new CreateIndexModel<DeskTask>(
             Builders<DeskTask>.IndexKeys.Ascending(x => x.OrganizationId).Ascending(x => x.Department)));
+        await Tasks.Indexes.CreateOneAsync(new CreateIndexModel<DeskTask>(
+            Builders<DeskTask>.IndexKeys.Ascending(x => x.OrganizationId).Ascending(x => x.ProjectId)));
+        await Tasks.Indexes.CreateOneAsync(new CreateIndexModel<DeskTask>(
+            Builders<DeskTask>.IndexKeys.Ascending(x => x.OrganizationId).Descending(x => x.CreatedAt)));
+        await Projects.Indexes.CreateOneAsync(new CreateIndexModel<DeskProject>(
+            Builders<DeskProject>.IndexKeys.Ascending(x => x.OrganizationId).Ascending(x => x.Department).Ascending(x => x.Archived)));
+        await Documents.Indexes.CreateOneAsync(new CreateIndexModel<DeskDocument>(
+            Builders<DeskDocument>.IndexKeys.Ascending(x => x.OrganizationId).Descending(x => x.CreatedAt)));
         await Meetings.Indexes.CreateOneAsync(new CreateIndexModel<DeskMeeting>(
             Builders<DeskMeeting>.IndexKeys.Ascending(x => x.OrganizationId).Ascending(x => x.StartsAt)));
         await Approvals.Indexes.CreateOneAsync(new CreateIndexModel<DeskApproval>(

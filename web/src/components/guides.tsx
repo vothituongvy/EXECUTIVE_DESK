@@ -55,6 +55,36 @@ const guides: Guide[] = [
     ],
   },
   {
+    id: "projects", icon: "grid", title: "Dự án", requires: "projects",
+    summary: "Nhóm công việc theo dự án và theo dõi tiến độ trên Kanban.",
+    steps: [
+      "Bấm Tạo dự án, nhập tên, mô tả, phòng ban và hạn nếu cần.",
+      "Mở dự án để xem các việc theo cột trạng thái. Kéo thẻ sang cột khác hoặc dùng danh sách trạng thái trên thẻ để cập nhật.",
+      "Bấm Thêm công việc để tạo việc ngay trong dự án. Mở một việc để thêm checklist và hạn hoàn thành.",
+      "Dự án hoàn tất có thể được lưu trữ; dùng bộ lọc Đã lưu trữ để xem hoặc khôi phục.",
+    ],
+  },
+  {
+    id: "documents", icon: "book", title: "Trung tâm tài liệu", requires: "documents",
+    summary: "Lưu, tìm và tải tài liệu liên quan đến công việc hoặc cuộc họp.",
+    steps: [
+      "Chọn tệp PDF, Word, Excel, PowerPoint, TXT, PNG hoặc JPG; dung lượng tối đa 8 MB mỗi tệp.",
+      "Đặt tên hiển thị và có thể gắn tài liệu với một công việc hoặc cuộc họp.",
+      "Tìm theo tên tài liệu/tên tệp, rồi bấm Tải xuống để lấy tệp gốc.",
+    ],
+    tips: ["Tài liệu chỉ hiện với thành viên có quyền xem trong phạm vi liên quan."],
+  },
+  {
+    id: "reports", icon: "activity", title: "Báo cáo", requires: "reports",
+    summary: "Xem tiến độ công việc, việc quá hạn và khối lượng theo người thực hiện.",
+    steps: [
+      "Chọn khoảng ngày và phòng ban để lọc báo cáo. Khoảng thời gian tối đa là 366 ngày.",
+      "Báo cáo tổng hợp trạng thái công việc, tiến độ dự án và số việc theo người thực hiện.",
+      "Bấm Xuất CSV (Excel) để mở bảng tính trong Excel; bấm Lưu PDF rồi chọn lưu PDF trong cửa sổ in của trình duyệt.",
+    ],
+    tips: ["Báo cáo tính các việc được tạo trong khoảng thời gian đã chọn và chỉ hiển thị dữ liệu bạn có quyền xem."],
+  },
+  {
     id: "meetings", icon: "calendar", title: "Lịch họp", requires: "meetings",
     summary: "Xem lịch theo tuần, phản hồi lời mời, đặt lịch và ghi biên bản.",
     steps: [

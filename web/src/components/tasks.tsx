@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import { TaskItem } from "@/lib/api";
+import { Project, TaskItem } from "@/lib/api";
 import { formatDate, priorityLabels, relativeDue, taskStatusLabels, toLocalInput } from "@/lib/format";
 import { useDesk, useResource } from "./desk-context";
 import { Icon } from "./icons";
@@ -100,9 +100,10 @@ export function TasksPage({ openNew }: { openNew: boolean }) {
   );
 }
 
-export function NewTaskModal({ onClose }: { onClose: () => void }) {
+export function NewTaskModal({ onClose, projectId }: { onClose: () => void; projectId?: string }) {
   const { client, run, me, people, scope } = useDesk();
   const { t } = useLanguage();
+  const projects = useResource(() => client.get<Project[]>("/projects"), []);
   const assignScope = scope("tasks.assign");
   const canAssign = assignScope !== "none" && assignScope !== "own";
   const assignable = people.filter((p) =>
@@ -124,6 +125,7 @@ export function NewTaskModal({ onClose }: { onClose: () => void }) {
       requestedBy: form.get("requestedBy") || null,
       priority: form.get("priority"),
       dueAt: due ? new Date(due).toISOString() : null,
+      projectId: form.get("projectId") || null,
     }), t("Đã tạo công việc."));
     setBusy(false);
     if (result !== undefined) onClose();
@@ -138,6 +140,16 @@ export function NewTaskModal({ onClose }: { onClose: () => void }) {
       <form className="form" onSubmit={submit}>
         <label>{t("Tên công việc")}<input name="title" required minLength={2} maxLength={200} autoFocus placeholder={t("VD: Chuẩn bị báo cáo doanh thu quý")} /><span className="hint">{t("Bắt đầu bằng động từ để rõ việc cần làm: “Gửi…”, “Rà soát…”, “Chuẩn bị…”.")}</span></label>
         <label>{t("Mô tả")}<textarea name="description" rows={3} placeholder={t("Kết quả mong đợi, tài liệu liên quan…")} /></label>
+        {projects.data && projects.data.length > 0 && (
+          <label>{t("Dự án")}
+            <select name="projectId" defaultValue={projectId ?? ""}>
+              <option value="">{t("Không thuộc dự án")}</option>
+              {projects.data.filter((project) => !project.archived).map((project) => (
+                <option key={project.id} value={project.id}>{project.name}</option>
+              ))}
+            </select>
+          </label>
+        )}
         <div className="grid-2">
           <label>{t("Người thực hiện")}
             <select name="assigneeId" defaultValue={me.id} disabled={!canAssign}>
@@ -176,6 +188,8 @@ export function TaskDetailModal({ task, onClose }: { task: TaskItem; onClose: ()
   const { client, run } = useDesk();
   const { language, t } = useLanguage();
   const [editing, setEditing] = useState(false);
+  const projects = useResource(() => client.get<Project[]>("/projects"), []);
+  const project = projects.data?.find((item) => item.id === task.projectId);
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -186,6 +200,7 @@ export function TaskDetailModal({ task, onClose }: { task: TaskItem; onClose: ()
       description: form.get("description"),
       priority: form.get("priority"),
       dueAt: due ? new Date(due).toISOString() : null,
+      projectId: form.get("projectId") || "",
     }), t("Đã lưu thay đổi."));
     if (result !== undefined) onClose();
   }
@@ -204,6 +219,16 @@ export function TaskDetailModal({ task, onClose }: { task: TaskItem; onClose: ()
               </select>
             </label>
           </div>
+          {projects.data && (
+            <label>{t("Dự án")}
+              <select name="projectId" defaultValue={task.projectId ?? ""}>
+                <option value="">{t("Không thuộc dự án")}</option>
+                {projects.data.filter((item) => !item.archived).map((item) => (
+                  <option key={item.id} value={item.id}>{item.name}</option>
+                ))}
+              </select>
+            </label>
+          )}
           <div className="modal-actions">
             <button type="button" className="btn" onClick={() => setEditing(false)}>{t("Hủy")}</button>
             <button className="btn primary">{t("Lưu")}</button>
@@ -214,10 +239,12 @@ export function TaskDetailModal({ task, onClose }: { task: TaskItem; onClose: ()
           <dl className="details">
             <dt>{t("Người thực hiện")}</dt><dd><Avatar name={task.assigneeName} size="sm" /> {task.assigneeName}</dd>
             <dt>{t("Người giao")}</dt><dd>{task.requestedByName}{task.createdByName !== task.requestedByName && <span className="hint"> ({t("tạo bởi")} {task.createdByName})</span>}</dd>
+            {task.projectId && <><dt>{t("Dự án")}</dt><dd>{project?.name ?? t("Dự án")}</dd></>}
             <dt>{t("Hạn")}</dt><dd className={task.overdue ? "overdue" : ""}>{formatDate(task.dueAt, true, language)} · {relativeDue(task.dueAt, task.status === "done", language)}</dd>
             <dt>{t("Ưu tiên")}</dt><dd>{t(priorityLabels[task.priority])}</dd>
           </dl>
           {task.description && <p className="description">{task.description}</p>}
+          <TaskChecklist task={task} />
           <div className="status-picker">
             {(Object.keys(taskStatusLabels) as TaskItem["status"][]).map((status) => (
               <button
@@ -247,5 +274,64 @@ export function TaskDetailModal({ task, onClose }: { task: TaskItem; onClose: ()
         </>
       )}
     </Modal>
+  );
+}
+
+function TaskChecklist({ task }: { task: TaskItem }) {
+  const { client, run } = useDesk();
+  const { t } = useLanguage();
+  const [items, setItems] = useState(task.checklist ?? []);
+  const [title, setTitle] = useState("");
+
+  async function addItem(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const result = await run(() => client.post<TaskItem>(`/tasks/${task.id}/checklist`, { title }), t("Đã thêm mục checklist."));
+    if (result) {
+      setItems(result.checklist);
+      setTitle("");
+    }
+  }
+
+  async function toggleItem(key: string, done: boolean) {
+    const result = await run(() => client.patch<TaskItem>(`/tasks/${task.id}/checklist/${key}`, { done }));
+    if (result) setItems(result.checklist);
+  }
+
+  async function deleteItem(key: string) {
+    const result = await run(async () => {
+      await client.del(`/tasks/${task.id}/checklist/${key}`);
+      return true;
+    }, t("Đã xóa mục checklist."));
+    if (result) setItems((current) => current.filter((item) => item.key !== key));
+  }
+
+  return (
+    <section className="task-checklist">
+      <div className="checklist-heading">
+        <h3>{t("Checklist")}</h3>
+        <span>{items.filter((item) => item.done).length}/{items.length}</span>
+      </div>
+      {items.length > 0 && (
+        <div className="checklist-items">
+          {items.map((item) => (
+            <div className={`checklist-row ${item.done ? "done" : ""}`} key={item.key}>
+              <label>
+                <input type="checkbox" checked={item.done} disabled={!task.canChangeStatus}
+                  onChange={(event) => toggleItem(item.key, event.target.checked)} />
+                <span>{item.title}</span>
+              </label>
+              {task.canEdit && <button className="icon-btn sm" aria-label={t("Xóa mục")} onClick={() => deleteItem(item.key)}><Icon name="trash" size={14} /></button>}
+            </div>
+          ))}
+        </div>
+      )}
+      {task.canEdit && (
+        <form className="checklist-add" onSubmit={addItem}>
+          <input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={200} required placeholder={t("Thêm bước cần làm…")} />
+          <button className="btn small" disabled={!title.trim()}><Icon name="plus" size={15} />{t("Thêm")}</button>
+        </form>
+      )}
+      {items.length === 0 && !task.canEdit && <p className="hint">{t("Chưa có mục checklist.")}</p>}
+    </section>
   );
 }

@@ -4,12 +4,14 @@ using ExecutiveDesk.Api;
 using ExecutiveDesk.Api.Endpoints;
 using ExecutiveDesk.Api.Security;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.IdentityModel.Tokens;
 using MongoDB.Driver;
 using StackExchange.Redis;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Services.Configure<FormOptions>(options => options.MultipartBodyLengthLimit = 8 * 1024 * 1024 + 64 * 1024);
 
 // ── Cấu hình bắt buộc ──
 var mongoConnection = builder.Configuration["Mongo:ConnectionString"] ?? "mongodb://localhost:27017";
@@ -122,5 +124,8 @@ app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 app.MapAuthEndpoints();
 app.MapAdminEndpoints();
 app.MapWorkEndpoints();
+app.MapProjectEndpoints();
+app.MapDocumentEndpoints();
+app.MapReportEndpoints();
 app.MapHub<OrganizationHub>("/hubs/organization").RequireAuthorization();
 app.Run();

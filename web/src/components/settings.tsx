@@ -6,13 +6,35 @@ import { Icon } from "./icons";
 import { LanguageSwitch, useLanguage } from "@/lib/i18n";
 import { Card, PageHeader } from "./ui";
 
-export function SettingsPage() {
+export type NotificationSettings = { tasks: boolean; meetings: boolean; approvals: boolean; delegations: boolean };
+const notificationOptions: { key: keyof NotificationSettings; label: string }[] = [
+  { key: "tasks", label: "Công việc" },
+  { key: "meetings", label: "Lịch họp" },
+  { key: "approvals", label: "Phê duyệt" },
+  { key: "delegations", label: "Ủy quyền" },
+];
+
+export function SettingsPage({ notificationSettings, onNotificationSettingsChange }: {
+  notificationSettings: NotificationSettings;
+  onNotificationSettingsChange: (settings: NotificationSettings) => void;
+}) {
   const { t } = useLanguage();
 
   return (
     <>
-      <PageHeader icon="key" tone="blue" title="Cài đặt" description="Quản lý ngôn ngữ và mật khẩu tài khoản." />
+      <PageHeader icon="settings" tone="blue" title="Cài đặt" description="Quản lý ngôn ngữ, thông báo và mật khẩu tài khoản." />
       <div className="settings-content">
+        <Card icon="bell" tone="blue" title={t("Cài đặt thông báo")}>
+          <div className="notification-settings">
+            {notificationOptions.map(({ key, label }) => (
+              <label key={key} className="notification-setting">
+                <span>{t(label)}</span>
+                <input type="checkbox" checked={notificationSettings[key]}
+                  onChange={(event) => onNotificationSettingsChange({ ...notificationSettings, [key]: event.target.checked })} />
+              </label>
+            ))}
+          </div>
+        </Card>
         <Card icon="activity" tone="blue" title={t("Ngôn ngữ hiển thị")}>
           <div className="settings-language">
             <p>{t("Chọn ngôn ngữ dùng trong ứng dụng.")}</p>

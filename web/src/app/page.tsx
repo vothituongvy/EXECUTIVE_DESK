@@ -4,15 +4,18 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AuditPage, MembersPage, OverviewPage, RolesPage } from "@/components/admin";
 import { ApprovalsPage } from "@/components/approvals";
 import { DelegationsPage } from "@/components/delegations";
+import { DocumentsPage } from "@/components/documents";
 import { DeskProvider, Toast } from "@/components/desk-context";
 import { AssistantPage, HomePage, Section } from "@/components/home";
 import { IconName } from "@/components/icons";
 import { LoginScreen } from "@/components/login";
 import { MeetingsPage } from "@/components/meetings";
 import { TasksPage } from "@/components/tasks";
+import { ProjectsPage } from "@/components/projects";
+import { ReportsPage } from "@/components/reports";
 import { GuidePage } from "@/components/guides";
-import { SettingsPage } from "@/components/settings";
-import { Activity, Footer, Header, NavItem, NotificationSettings, QuickAction, Sidebar } from "@/components/shell";
+import { NotificationSettings, SettingsPage } from "@/components/settings";
+import { Activity, Footer, Header, NavItem, QuickAction, Sidebar } from "@/components/shell";
 import { ErrorBox, Loading } from "@/components/ui";
 import { ApiError, apiUrl, createClient, Home, loadSession, Me, Person, saveSession, Session } from "@/lib/api";
 import { LanguageProvider, useLanguage } from "@/lib/i18n";
@@ -59,6 +62,9 @@ const sectionTitles: Record<Section, string> = {
   home: "Tổng quan",
   assistant: "Trợ lý",
   tasks: "Công việc",
+  projects: "Dự án",
+  documents: "Tài liệu",
+  reports: "Báo cáo",
   meetings: "Lịch họp",
   approvals: "Phê duyệt",
   delegations: "Ủy quyền",
@@ -201,6 +207,9 @@ function Workspace({ session, onSession, onSignOut }: { session: Session; onSess
         { id: "approvals", label: t("Phê duyệt"), icon: "approval", badge: counts?.approvalsWaiting, badgeTone: "amber" },
         { id: "delegations", label: t("Ủy quyền"), icon: "delegation" },
       ];
+  if (!isGuest && can(p, "tasks.view")) work.push({ id: "projects", label: t("Dự án"), icon: "grid" });
+  if (can(p, "documents.view")) work.push({ id: "documents", label: t("Tài liệu"), icon: "book" });
+  if (!isGuest && can(p, "reports.view")) work.push({ id: "reports", label: t("Báo cáo"), icon: "activity" });
   const admin: NavItem[] = [];
   if (can(p, "members.view", "department")) {
     admin.push({ id: "overview", label: t("Tổng quan tổ chức"), icon: "grid" }, { id: "members", label: t("Thành viên"), icon: "users" });
@@ -235,8 +244,6 @@ function Workspace({ session, onSession, onSignOut }: { session: Session; onSess
             quickCreate={quickCreate}
             activity={activity}
             unread={unread}
-            notificationSettings={notificationSettings}
-            onNotificationSettingsChange={setNotificationSettings}
             onReadAll={() => setUnread(0)}
             navigate={navigate}
             onSwitchOrg={switchOrganization}
@@ -251,6 +258,9 @@ function Workspace({ session, onSession, onSignOut }: { session: Session; onSess
               {current === "home" && <HomePage navigate={navigate} activity={activity} />}
               {current === "assistant" && <AssistantPage home={home} navigate={navigate} />}
               {current === "tasks" && <TasksPage key={`t${openNew}`} openNew={openNew} />}
+              {current === "projects" && <ProjectsPage />}
+              {current === "documents" && <DocumentsPage />}
+              {current === "reports" && <ReportsPage />}
               {current === "meetings" && <MeetingsPage key={`m${openNew}`} openNew={openNew} />}
               {current === "approvals" && <ApprovalsPage key={`a${openNew}`} openNew={openNew} />}
               {current === "delegations" && <DelegationsPage />}
@@ -258,7 +268,7 @@ function Workspace({ session, onSession, onSignOut }: { session: Session; onSess
               {current === "members" && <MembersPage />}
               {current === "roles" && <RolesPage />}
               {current === "audit" && <AuditPage />}
-              {current === "settings" && <SettingsPage />}
+              {current === "settings" && <SettingsPage notificationSettings={notificationSettings} onNotificationSettingsChange={setNotificationSettings} />}
               {current === "help" && <GuidePage pages={allowed} navigate={navigate} />}
             </div>
           </main>

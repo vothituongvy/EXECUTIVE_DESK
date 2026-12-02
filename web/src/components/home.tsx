@@ -12,7 +12,7 @@ import { TaskDetailModal, TaskRow } from "./tasks";
 import { Card, Empty, ErrorBox, Loading, Notice } from "./ui";
 import { useLanguage } from "@/lib/i18n";
 
-export type Section = "home" | "assistant" | "tasks" | "meetings" | "approvals" | "delegations" | "overview" | "members" | "roles" | "audit" | "settings" | "help";
+export type Section = "home" | "assistant" | "tasks" | "projects" | "documents" | "reports" | "meetings" | "approvals" | "delegations" | "overview" | "members" | "roles" | "audit" | "settings" | "help";
 
 export function HomePage({ navigate, activity }: { navigate: (section: Section, openNew?: boolean) => void; activity: Activity[] }) {
   const { client, me, can, run } = useDesk();

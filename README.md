@@ -1,6 +1,6 @@
 # Executive Desk
 
-Nền tảng điều hành đa tổ chức: việc hôm nay, công việc, lịch họp, phê duyệt, ủy quyền tạm thời, cùng phần quản trị thành viên – vai trò – nhật ký.
+Nền tảng điều hành đa tổ chức: việc hôm nay, công việc, dự án Kanban, tài liệu, báo cáo, lịch họp, phê duyệt, ủy quyền tạm thời, cùng phần quản trị thành viên – vai trò – nhật ký.
 
 | Thành phần | Công nghệ | Thư mục |
 |---|---|---|
@@ -119,6 +119,8 @@ Mọi endpoint dưới `/api/organizations/{organizationId}` yêu cầu JWT củ
 
 - Xác thực: `POST /api/auth/login` (không cần mã tổ chức), `POST /api/auth/change-password`, `POST /api/auth/switch-organization`, `POST /api/auth/invitations/accept`, `POST /api/auth/bootstrap`, `GET /api/me`, `GET /api/organizations`, `GET /api/demo/accounts` (chỉ Development).
 - Làm việc: `GET /home`; `GET|POST /tasks`, `PATCH|DELETE /tasks/{id}`; `GET|POST /meetings`, `PATCH /meetings/{id}`, `POST /meetings/{id}/respond|cancel`; `GET|POST /approvals`, `POST /approvals/{id}/decision|resubmit|withdraw`; `GET /directory`.
+- Dự án & tài liệu: `GET|POST /projects`, `PATCH /projects/{id}`; checklist công việc tại `/tasks/{id}/checklist`; `GET|POST /documents`, `GET /documents/{id}/download`, `DELETE /documents/{id}`.
+- Báo cáo: `GET /reports` nhận bộ lọc `from`, `to`, `department`. Web xuất CSV có thể mở bằng Excel và dùng chức năng in của trình duyệt để lưu PDF. Tệp tài liệu lưu trong MongoDB, tối đa 8 MB mỗi tệp.
 - Ủy quyền: `GET|POST /delegations`, `GET /delegations/options`, `DELETE /delegations/{id}` (thu hồi).
 - Quản trị: `GET /overview`; `GET /members`, `PATCH /members/{userId}`, `PUT /members/{userId}/roles`; `GET|POST /invitations`, `DELETE /invitations/{id}`; `GET|POST /roles`, `PUT|DELETE /roles/{id}`, `GET /permission-catalog`; `GET /audit-logs`.
 - SignalR hub `/hubs/organization`: chỉ gửi tới đúng người liên quan – `task.assigned`, `task.updated`, `meeting.invited`, `meeting.updated`, `meeting.cancelled`, `approval.requested`, `approval.decided`, `delegation.created`, `permissions.changed`.

@@ -29,10 +29,29 @@ export type Me = {
 
 export type Person = { id: string; name: string; department: string; position: string; canApprove: boolean };
 
+export type Project = {
+  id: string;
+  name: string;
+  description: string;
+  department: string;
+  dueAt: string | null;
+  archived: boolean;
+  createdAt: string;
+  updatedAt: string;
+  taskCount: number;
+  completedCount: number;
+  canEdit: boolean;
+  canArchive: boolean;
+};
+
+export type ChecklistItem = { key: string; title: string; done: boolean };
+
 export type TaskItem = {
   id: string;
   title: string;
   description: string;
+  projectId: string | null;
+  checklist: ChecklistItem[];
   status: "todo" | "in_progress" | "blocked" | "done";
   priority: "low" | "normal" | "high" | "urgent";
   dueAt: string | null;
@@ -48,6 +67,32 @@ export type TaskItem = {
   canEdit: boolean;
   canReassign: boolean;
   canDelete: boolean;
+};
+
+export type DocumentItem = {
+  id: string;
+  title: string;
+  fileName: string;
+  contentType: string;
+  size: number;
+  taskId: string | null;
+  meetingId: string | null;
+  createdAt: string;
+  uploadedByName: string;
+  taskTitle: string | null;
+  meetingTitle: string | null;
+  canDelete: boolean;
+};
+
+export type ReportData = {
+  from: string;
+  to: string;
+  department: string;
+  totalTasks: number;
+  overdueTasks: number;
+  statuses: { status: TaskItem["status"]; count: number }[];
+  workload: { assigneeId: string; name: string; department: string; total: number }[];
+  projects: { id: string; name: string; total: number; completed: number }[];
 };
 
 export type Meeting = {
@@ -205,8 +250,9 @@ export async function publicGet<T>(path: string): Promise<T> {
 }
 
 export function createClient(token: string, organizationId: string) {
+  const urlFor = (path: string) => path.startsWith("/api/") ? path : `/api/organizations/${organizationId}${path}`;
   const call = async <T>(method: string, path: string, body?: unknown): Promise<T> => {
-    const url = path.startsWith("/api/") ? path : `/api/organizations/${organizationId}${path}`;
+    const url = urlFor(path);
     const response = await fetch(`${apiUrl}${url}`, {
       method,
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
@@ -214,12 +260,32 @@ export function createClient(token: string, organizationId: string) {
     });
     return parse<T>(response);
   };
+  const upload = async <T>(path: string, form: FormData): Promise<T> => {
+    const response = await fetch(`${apiUrl}${urlFor(path)}`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      body: form,
+    });
+    return parse<T>(response);
+  };
+  const download = async (path: string): Promise<Blob> => {
+    const response = await fetch(`${apiUrl}${urlFor(path)}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!response.ok) {
+      await parse<never>(response);
+      throw new ApiError(`Yêu cầu thất bại (${response.status}).`, response.status);
+    }
+    return response.blob();
+  };
   return {
     get: <T>(path: string) => call<T>("GET", path),
     post: <T>(path: string, body?: unknown) => call<T>("POST", path, body ?? {}),
     put: <T>(path: string, body: unknown) => call<T>("PUT", path, body),
     patch: <T>(path: string, body: unknown) => call<T>("PATCH", path, body),
     del: <T = void>(path: string) => call<T>("DELETE", path),
+    upload,
+    download,
   };
 }
 

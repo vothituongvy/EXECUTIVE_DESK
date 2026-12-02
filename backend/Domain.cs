@@ -120,6 +120,27 @@ public static class TaskStatuses
     public static readonly string[] All = [Todo, InProgress, Blocked, Done];
 }
 
+public sealed class DeskProject
+{
+    [BsonId] public string Id { get; set; } = ObjectId.GenerateNewId().ToString();
+    public string OrganizationId { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string Description { get; set; } = "";
+    public string Department { get; set; } = "";
+    public string CreatedBy { get; set; } = "";
+    public DateTime? DueAt { get; set; }
+    public bool Archived { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+}
+
+public sealed class DeskTaskChecklistItem
+{
+    public string Key { get; set; } = Guid.NewGuid().ToString("N");
+    public string Title { get; set; } = "";
+    public bool Done { get; set; }
+}
+
 public sealed class DeskTask
 {
     [BsonId] public string Id { get; set; } = ObjectId.GenerateNewId().ToString();
@@ -132,12 +153,31 @@ public sealed class DeskTask
     public string AssigneeId { get; set; } = "";
     public string[] WatcherIds { get; set; } = [];
     public string Department { get; set; } = "";
+    public string? ProjectId { get; set; }
+    public List<DeskTaskChecklistItem> Checklist { get; set; } = [];
     public string Priority { get; set; } = "normal";
     public string Status { get; set; } = TaskStatuses.Todo;
     public DateTime? DueAt { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? CompletedAt { get; set; }
+}
+
+public sealed class DeskDocument
+{
+    [BsonId] public string Id { get; set; } = ObjectId.GenerateNewId().ToString();
+    public string OrganizationId { get; set; } = "";
+    public string Title { get; set; } = "";
+    public string FileName { get; set; } = "";
+    public string ContentType { get; set; } = "application/octet-stream";
+    public long Size { get; set; }
+    public string Department { get; set; } = "";
+    public string UploadedBy { get; set; } = "";
+    public string[] SharedWith { get; set; } = [];
+    public string? TaskId { get; set; }
+    public string? MeetingId { get; set; }
+    public byte[] Content { get; set; } = [];
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
 
 public sealed class DeskMeetingAttendee
@@ -217,8 +257,12 @@ public sealed record AssignRolesRequest(string[]? RoleIds);
 public sealed record UpdateMemberRequest(string? Department, string? Position, string? Status, string[]? SupportsUserIds);
 public sealed record CreateInvitationRequest(string? Email, string? DisplayName, string? Department, string? Position, string? Kind, string[]? RoleIds);
 public sealed record CreateDelegationRequest(string? DelegateUserId, string[]? Permissions, DateTime StartsAt, DateTime EndsAt, string? Reason);
-public sealed record CreateTaskRequest(string? Title, string? Description, string? AssigneeId, DateTime? DueAt, string? Priority, string? RequestedBy, string[]? WatcherIds);
-public sealed record UpdateTaskRequest(string? Title, string? Description, string? AssigneeId, DateTime? DueAt, string? Priority, string? Status);
+public sealed record CreateTaskRequest(string? Title, string? Description, string? AssigneeId, DateTime? DueAt, string? Priority, string? RequestedBy, string[]? WatcherIds, string? ProjectId);
+public sealed record UpdateTaskRequest(string? Title, string? Description, string? AssigneeId, DateTime? DueAt, string? Priority, string? Status, string? ProjectId);
+public sealed record CreateProjectRequest(string? Name, string? Description, string? Department, DateTime? DueAt);
+public sealed record UpdateProjectRequest(string? Name, string? Description, string? Department, DateTime? DueAt, bool? Archived);
+public sealed record CreateChecklistItemRequest(string? Title);
+public sealed record UpdateChecklistItemRequest(bool Done);
 public sealed record CreateMeetingRequest(string? Title, string? Agenda, string? Location, DateTime StartsAt, DateTime EndsAt, string[]? AttendeeIds, string? OrganizerId);
 public sealed record UpdateMeetingRequest(string? Title, string? Agenda, string? Location, DateTime? StartsAt, DateTime? EndsAt, string? Minutes);
 public sealed record MeetingResponseRequest(string? Response);

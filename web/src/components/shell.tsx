@@ -23,23 +23,14 @@ export const APP_VERSION = "1.0.0";
 export type NavItem = { id: Section; label: string; icon: IconName; badge?: number; badgeTone?: "red" | "amber" };
 export type Activity = { id: number; text: string; icon: IconName; at: Date; section?: Section };
 export type QuickAction = { label: string; icon: IconName; target: Section };
-export type NotificationSettings = { tasks: boolean; meetings: boolean; approvals: boolean; delegations: boolean };
-export const notificationOptions: { key: keyof NotificationSettings; label: string }[] = [
-  { key: "tasks", label: "Công việc" },
-  { key: "meetings", label: "Lịch họp" },
-  { key: "approvals", label: "Phê duyệt" },
-  { key: "delegations", label: "Ủy quyền" },
-];
 
 // ═════════════ 1. HEADER ═════════════
 
-export function Header({ session, quickCreate, activity, unread, notificationSettings, onNotificationSettingsChange, onReadAll, navigate, onSwitchOrg, onSignOut, onToggleSidebar, pages }: {
+export function Header({ session, quickCreate, activity, unread, onReadAll, navigate, onSwitchOrg, onSignOut, onToggleSidebar, pages }: {
   session: Session;
   quickCreate: QuickAction[];
   activity: Activity[];
   unread: number;
-  notificationSettings: NotificationSettings;
-  onNotificationSettingsChange: (settings: NotificationSettings) => void;
   onReadAll: () => void;
   navigate: (section: Section, openNew?: boolean) => void;
   onSwitchOrg: (organizationId: string) => void;
@@ -124,17 +115,7 @@ export function Header({ session, quickCreate, activity, unread, notificationSet
                 <small>{t(me.organizationName)}{me.department && ` · ${t(me.department)}`}</small>
                 <div className="pills">{me.roles.map((r) => <span key={r.id} className="pill">{t(r.name)}</span>)}</div>
               </div>
-              <p className="menu-title">{t("Cài đặt thông báo")}</p>
-              <div className="notification-settings">
-                {notificationOptions.map(({ key, label }) => (
-                  <label key={key} className="notification-setting">
-                    <span>{t(label)}</span>
-                    <input type="checkbox" checked={notificationSettings[key]}
-                      onChange={(event) => onNotificationSettingsChange({ ...notificationSettings, [key]: event.target.checked })} />
-                  </label>
-                ))}
-              </div>
-              <button onClick={() => go("settings")}><Icon name="key" />{t("Cài đặt")}</button>
+              <button onClick={() => go("settings")}><Icon name="settings" />{t("Cài đặt")}</button>
               {session.organizations.length > 1 && (
                 <>
                   <p className="menu-title">{t("Chuyển tổ chức")}</p>
