@@ -48,6 +48,12 @@ export type PlatformAuditEntry = {
   createdAt: string;
 };
 
+export type PlatformOverview = {
+  organizations: { total: number; active: number; suspended: number; createdLast30Days: number };
+  members: { total: number; active: number; suspended: number; joinedLast30Days: number };
+  administrators: { total: number; active: number; suspended: number; createdLast30Days: number };
+};
+
 export type Me = {
   id: string;
   name: string;

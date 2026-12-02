@@ -111,8 +111,8 @@ export function NewApprovalModal({ onClose }: { onClose: () => void }) {
   return (
     <Modal title="Gửi đề xuất" eyebrow="PHÊ DUYỆT" icon="send" onClose={onClose}>
       <form className="form" onSubmit={submit}>
-        <label>{t("Tiêu đề")}<input name="title" required minLength={2} autoFocus placeholder={t("VD: Tạm ứng công tác Hà Nội")} /></label>
-        <label>{t("Nội dung")}<textarea name="description" rows={4} placeholder={t("Lý do, phương án, tài liệu kèm theo…")} /></label>
+        <label>{t("Tiêu đề")}<input name="title" required minLength={2} autoFocus /></label>
+        <label>{t("Nội dung")}<textarea name="description" rows={4} /></label>
         <div className="grid-2">
           <label>{t("Người duyệt")}
             <select name="approverId" required defaultValue="">
@@ -120,7 +120,7 @@ export function NewApprovalModal({ onClose }: { onClose: () => void }) {
               {approvers.map((p) => <option key={p.id} value={p.id}>{p.name} · {t(p.position || p.department)}</option>)}
             </select>
           </label>
-          <label>{t("Số tiền (nếu có)")}<input name="amount" inputMode="numeric" placeholder={t("VD: 8500000")} /></label>
+          <label>{t("Số tiền (nếu có)")}<input name="amount" inputMode="numeric" /></label>
         </div>
         <Notice icon="info">{t("Danh sách chỉ gồm người có quyền duyệt, ưu tiên cùng phòng ban với bạn. Hệ thống sẽ kiểm tra lại thẩm quyền khi gửi.")}</Notice>
         <div className="modal-actions">

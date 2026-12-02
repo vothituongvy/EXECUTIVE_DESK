@@ -1,0 +1,66 @@
+/* Executive Desk application styles */
+:root {
+  --font: var(--font-sans), "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+
+  --ink: #111827;
+  --ink-2: #374151;
+  --muted: #6b7280;
+  --line: #e5e7eb;
+  --line-soft: #f1f3f5;
+  --line-strong: #cbd2dc;
+  --canvas: #f5f6f8;
+  --card: #ffffff;
+  --hover: #f3f4f6;
+
+  --primary: #1e3a5f;
+  --primary-600: #172e4c;
+  --primary-soft: #edf2f8;
+  --accent: #1e3a5f;
+  --accent-strong: #1e3a5f;
+  --accent-ink: #1e3a5f;
+  --accent-soft: #edf2f8;
+  --gold: #a8844e;
+
+  --blue: #2c5aa0;
+  --blue-soft: #edf2fb;
+  --violet: #5b4b9a;
+  --violet-soft: #f1effa;
+  --amber: #9a6412;
+  --amber-soft: #fbf4e6;
+  --teal: #1f6f7a;
+  --teal-soft: #e9f4f5;
+  --red: #b42318;
+  --red-soft: #fdf0ee;
+  --green: #2e7d5b;
+  --green-soft: #eaf5ef;
+  --gray: #4b5563;
+  --gray-soft: #f1f3f5;
+
+  --radius: 10px;
+  --shadow-sm: 0 1px 2px rgba(16, 24, 40, .05);
+  --shadow: 0 1px 3px rgba(16, 24, 40, .07), 0 1px 2px rgba(16, 24, 40, .04);
+  --shadow-lg: 0 12px 32px rgba(16, 24, 40, .14);
+  --pop: var(--shadow-sm);
+
+  --sidebar-w: 256px;
+  --header-h: 64px;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { min-height: 100vh; background: var(--canvas); color: var(--ink); font-family: var(--font); font-size: 15px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+button, input, textarea, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; opacity: .5; }
+:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 2px; }
+h1, h2, h3, p { margin: 0; }
+svg { flex: 0 0 auto; }
+
+/* ── Tông màu (icon, nhãn, ghi chú) ── */
+.tone-green { --tc: var(--green); --tb: var(--green-soft); }
+.tone-blue { --tc: var(--blue); --tb: var(--blue-soft); }
+.tone-violet { --tc: var(--violet); --tb: var(--violet-soft); }
+.tone-amber { --tc: var(--amber); --tb: var(--amber-soft); }
+.tone-teal { --tc: var(--teal); --tb: var(--teal-soft); }
+.tone-red { --tc: var(--red); --tb: var(--red-soft); }
+.tone-gray { --tc: var(--gray); --tb: var(--gray-soft); }

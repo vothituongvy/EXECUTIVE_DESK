@@ -128,11 +128,11 @@ export function NewMeetingModal({ onClose }: { onClose: () => void }) {
   return (
     <Modal title="Đặt lịch họp" eyebrow="CUỘC HỌP" icon="calendar" onClose={onClose} wide>
       <form className="form" onSubmit={submit}>
-        <label>{t("Tên cuộc họp")}<input name="title" required minLength={2} autoFocus placeholder={t("VD: Họp giao ban tuần")} /></label>
+        <label>{t("Tên cuộc họp")}<input name="title" required minLength={2} autoFocus /></label>
         <div className="grid-3">
           <label>{t("Bắt đầu")}<input name="startsAt" type="datetime-local" required defaultValue={toLocalInput(start)} /></label>
           <label>{t("Kết thúc")}<input name="endsAt" type="datetime-local" required defaultValue={toLocalInput(end)} /></label>
-          <label>{t("Địa điểm")}<input name="location" placeholder={t("Phòng họp / link online")} /></label>
+          <label>{t("Địa điểm")}<input name="location" /></label>
         </div>
         {me.supports.length > 0 && (
           <label>{t("Chủ trì")}
@@ -145,7 +145,7 @@ export function NewMeetingModal({ onClose }: { onClose: () => void }) {
         <label>{t("Nội dung / chương trình")}<textarea name="agenda" rows={3} /></label>
         <fieldset className="picker">
           <legend>{t("Người tham dự")} ({attendees.length}) <span className="hint">– {t("bạn tự động có trong danh sách")}</span></legend>
-          <input className="search" placeholder={t("Tìm người…")} value={filter} onChange={(e) => setFilter(e.target.value)} />
+          <input className="search" aria-label={t("Tìm người…")} value={filter} onChange={(e) => setFilter(e.target.value)} />
           <div className="picker-list">
             {visible.map((p) => (
               <label key={p.id} className="check-line">
@@ -190,7 +190,7 @@ export function MeetingDetailModal({ meeting, onClose }: { meeting: Meeting; onC
       )}
       {meeting.canManage && meeting.status !== "cancelled" && (
         <label>{t("Biên bản / kết luận cuộc họp")}
-          <textarea rows={4} value={minutes} onChange={(e) => setMinutes(e.target.value)} placeholder={t("Ghi kết luận, chỉ đạo, người phụ trách…")} />
+          <textarea rows={4} value={minutes} onChange={(e) => setMinutes(e.target.value)} aria-label={t("Ghi kết luận, chỉ đạo, người phụ trách…")} />
         </label>
       )}
       {!meeting.canManage && meeting.minutes && <div className="description"><strong>{t("Biên bản:")}</strong> {meeting.minutes}</div>}

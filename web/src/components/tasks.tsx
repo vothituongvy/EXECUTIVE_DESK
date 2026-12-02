@@ -84,7 +84,7 @@ export function TasksPage({ openNew }: { openNew: boolean }) {
               <option value="">{t("Tất cả trạng thái")}</option>
               {Object.entries(taskStatusLabels).map(([id, label]) => <option key={id} value={id}>{t(label)}</option>)}
             </select>
-            <input className="search" placeholder={t("Tìm theo tên việc…")} value={query} onChange={(e) => setQuery(e.target.value)} />
+            <input className="search" aria-label={t("Tìm theo tên việc…")} value={query} onChange={(e) => setQuery(e.target.value)} />
           </div>
         </div>
         {tasks.error && <ErrorBox message={tasks.error} onRetry={tasks.reload} />}
@@ -138,8 +138,8 @@ export function NewTaskModal({ onClose, projectId }: { onClose: () => void; proj
   return (
     <Modal title="Việc mới" eyebrow="CÔNG VIỆC" icon="tasks" onClose={onClose}>
       <form className="form" onSubmit={submit}>
-        <label>{t("Tên công việc")}<input name="title" required minLength={2} maxLength={200} autoFocus placeholder={t("VD: Chuẩn bị báo cáo doanh thu quý")} /><span className="hint">{t("Bắt đầu bằng động từ để rõ việc cần làm: “Gửi…”, “Rà soát…”, “Chuẩn bị…”.")}</span></label>
-        <label>{t("Mô tả")}<textarea name="description" rows={3} placeholder={t("Kết quả mong đợi, tài liệu liên quan…")} /></label>
+        <label>{t("Tên công việc")}<input name="title" required minLength={2} maxLength={200} autoFocus /><span className="hint">{t("Bắt đầu bằng động từ để rõ việc cần làm: “Gửi…”, “Rà soát…”, “Chuẩn bị…”.")}</span></label>
+        <label>{t("Mô tả")}<textarea name="description" rows={3} /></label>
         {projects.data && projects.data.length > 0 && (
           <label>{t("Dự án")}
             <select name="projectId" defaultValue={projectId ?? ""}>
@@ -327,7 +327,7 @@ function TaskChecklist({ task }: { task: TaskItem }) {
       )}
       {task.canEdit && (
         <form className="checklist-add" onSubmit={addItem}>
-          <input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={200} required placeholder={t("Thêm bước cần làm…")} />
+          <input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={200} required aria-label={t("Thêm bước cần làm…")} />
           <button className="btn small" disabled={!title.trim()}><Icon name="plus" size={15} />{t("Thêm")}</button>
         </form>
       )}

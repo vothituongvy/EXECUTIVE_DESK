@@ -7,7 +7,8 @@
 // 4. Footer  – bản quyền, phiên bản, trạng thái hệ thống, liên kết hỗ trợ
 
 import { FormEvent, ReactNode, useEffect, useRef, useState } from "react";
-import { apiUrl, Approval, Home, Meeting, Session, TaskItem } from "@/lib/api";
+import Image from "next/image";
+import { Approval, Home, Meeting, Session, TaskItem } from "@/lib/api";
 import { approvalStatusLabels, formatTime, relativeDue, taskStatusLabels } from "@/lib/format";
 import { ApprovalDetailModal } from "./approvals";
 import { useDesk } from "./desk-context";
@@ -15,7 +16,7 @@ import type { Section } from "./home";
 import { Icon, IconName } from "./icons";
 import { MeetingDetailModal } from "./meetings";
 import { TaskDetailModal } from "./tasks";
-import { Avatar, ErrorBox } from "./ui";
+import { Avatar } from "./ui";
 import { useLanguage } from "@/lib/i18n";
 
 export const APP_VERSION = "1.0.0";
@@ -215,7 +216,7 @@ function GlobalSearch({ pages, navigate }: { pages: NavItem[]; navigate: (sectio
         <Icon name="search" size={16} />
         <input ref={input} value={query} onChange={(e) => { setQuery(e.target.value); if (e.target.value.trim().length < 2) setTasks([]); }} onFocus={warmUp}
           onKeyDown={(e) => e.key === "Escape" && (setOpen(false), input.current?.blur())}
-          placeholder={t("Tìm công việc, cuộc họp, đề xuất, đồng nghiệp…")} aria-label={t("Tìm kiếm")} />
+          aria-label={t("Tìm kiếm")} />
       </form>
       {open && (
         <div className="search-results">
@@ -273,7 +274,7 @@ export function Sidebar({ work, admin, current, navigate, open, onClose }: {
       {open && <div className="sidebar-backdrop" onClick={onClose} />}
       <aside className={`sidebar ${open ? "open" : ""}`}>
         <button className="brand" onClick={() => navigate(work[0]?.id ?? "home")} aria-label={t("Về trang đầu")}>
-          <span className="brand-mark">E</span><span>executive<b>desk</b></span>
+          <span className="brand-mark"><Image src="/executive-desk-mark.png" alt="" width={34} height={34} /></span><span>executive<b>desk</b></span>
         </button>
         <div className="org-card">
           <span className="org-avatar">{me.organizationName[0]}</span>
@@ -326,105 +327,15 @@ export function RecentActivity({ home, activity, navigate }: { home: Home | null
   );
 }
 
-// ── Trợ lý AI: chỉ gửi câu hỏi và lịch sử chat, không gửi dữ liệu ứng dụng ──
-
-type ChatLine = { from: "me" | "bot"; text: string };
-
-export function Assistant() {
-  const { client, me } = useDesk();
-  const { language, t } = useLanguage();
-  const initialLine: ChatLine = {
-    from: "bot",
-    text: language === "en"
-      ? `Hello ${me.name}! Ask me about Executive Desk features or get help weighing a general decision. I don't have access to your organization's live records.`
-      : `Xin chào ${me.name}! Bạn có thể hỏi về chức năng Executive Desk hoặc nhờ phân tích một quyết định chung. Tôi không truy cập dữ liệu công việc thực tế của tổ chức.`,
-  };
-  const [lines, setLines] = useState<ChatLine[]>([]);
-  const [text, setText] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const list = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    list.current?.scrollTo({ top: list.current.scrollHeight, behavior: "smooth" });
-  }, [lines, busy]);
-
-  const ask = async (question: string) => {
-    const trimmed = question.trim();
-    if (!trimmed || busy) return;
-    const history = lines.length > 0 && lines[lines.length - 1].from === "me" ? lines.slice(0, -1) : lines;
-    const messages = [
-      ...history.map((line) => ({
-        role: line.from === "me" ? "user" : "assistant",
-        content: line.text.slice(0, 2000),
-      })),
-      { role: "user", content: trimmed },
-    ].slice(-6);
-    setLines((current) => [...current, { from: "me" as const, text: trimmed }].slice(-12));
-    setText("");
-    setError("");
-    setBusy(true);
-    try {
-      const result = await client.post<{ answer: string }>("/assistant/chat", { language, messages });
-      setLines((current) => [...current, { from: "bot" as const, text: result.answer }].slice(-12));
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t("Không thể kết nối trợ lý AI."));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div className="assistant">
-      <div className="chat" ref={list} aria-live="polite">
-        {(lines.length ? lines : [initialLine]).map((line, i) => (
-          <div key={i} className={`bubble ${line.from}`}>
-            {line.text}
-          </div>
-        ))}
-        {busy && <div className="bubble bot">{t("Đang suy nghĩ…")}</div>}
-      </div>
-      {error && <ErrorBox message={error} />}
-      <div className="chips">
-        {[
-          "Giải thích chức năng dự án và Kanban",
-          "Cách xuất báo cáo ra Excel hoặc PDF?",
-          "Giúp tôi cân nhắc ưu nhược điểm của một quyết định",
-          "Phân quyền cho thành viên như thế nào?",
-        ].map((suggestion) => (
-          <button key={suggestion} disabled={busy} onClick={() => void ask(t(suggestion))}>{t(suggestion)}</button>
-        ))}
-      </div>
-      <form className="chat-input" onSubmit={(event) => { event.preventDefault(); void ask(text); }}>
-        <input value={text} onChange={(event) => setText(event.target.value)} placeholder={t("Hỏi về chức năng hoặc quyết định…")} aria-label={t("Câu hỏi cho trợ lý")} disabled={busy} maxLength={2000} />
-        <button className="icon-btn" aria-label={t("Gửi")} disabled={busy || !text.trim()}><Icon name="send" size={16} /></button>
-      </form>
-      <p className="panel-note">{t("Câu hỏi được gửi tới Gemini miễn phí; nội dung có thể được dùng để cải thiện dịch vụ. Không nhập dữ liệu công ty hoặc thông tin nhạy cảm.")}</p>
-    </div>
-  );
-}
-
 // ═════════════ FOOTER ═════════════
 
 export function Footer() {
-  const { language, t } = useLanguage();
-  const [status, setStatus] = useState<"checking" | "ok" | "down">("checking");
+  const { language } = useLanguage();
   const [year] = useState(() => new Date().getFullYear());
-
-  // Kiểm tra máy chủ mỗi 60 giây.
-  useEffect(() => {
-    let alive = true;
-    const check = () => fetch(`${apiUrl}/health`).then((r) => alive && setStatus(r.ok ? "ok" : "down")).catch(() => alive && setStatus("down"));
-    check();
-    const timer = setInterval(check, 60_000);
-    return () => { alive = false; clearInterval(timer); };
-  }, []);
 
   return (
     <footer className="footer">
       <span>© {year} Executive Desk · {language === "en" ? "Version" : "Phiên bản"} {APP_VERSION}</span>
-      <span className={`api-status ${status}`}><i />{status === "ok" ? t("Hệ thống hoạt động bình thường") : status === "down" ? t("Mất kết nối máy chủ") : t("Đang kiểm tra…")}</span>
-      <span className="hint"><Icon name="help" size={14} /> {t("Hỗ trợ: liên hệ quản trị viên tổ chức")}</span>
     </footer>
   );
 }

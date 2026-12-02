@@ -54,7 +54,7 @@ export function DocumentsPage() {
       )}
       <Card title="Tài liệu" icon="book" tone="blue">
         <div className="document-toolbar">
-          <label className="document-search">{t("Tìm tài liệu")}<input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("Tên tài liệu hoặc tên tệp…")} /></label>
+          <label className="document-search">{t("Tìm tài liệu")}<input type="search" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
           <span className="hint">{documents.data?.length ?? 0} {t("tài liệu")}</span>
         </div>
         {documents.error && <ErrorBox message={documents.error} onRetry={documents.reload} />}
@@ -119,7 +119,7 @@ function UploadDocumentForm({ tasks, meetings }: { tasks: TaskItem[]; meetings: 
     <Card title="Tải tài liệu lên" subtitle="Nhận PDF, Word, Excel, PowerPoint, TXT, PNG và JPG; tối đa 8 MB." icon="plus" tone="teal" className="document-upload">
       <form className="form" onSubmit={submit}>
         <div className="grid-2">
-          <label>{t("Tên hiển thị")}<input name="title" maxLength={150} placeholder={t("Ví dụ: Biên bản họp tháng 12")} /></label>
+          <label>{t("Tên hiển thị")}<input name="title" maxLength={150} /></label>
           <label>{t("Tệp")}<input name="file" type="file" accept=".pdf,.docx,.xlsx,.pptx,.txt,.png,.jpg,.jpeg" required /></label>
         </div>
         <div className="grid-2">

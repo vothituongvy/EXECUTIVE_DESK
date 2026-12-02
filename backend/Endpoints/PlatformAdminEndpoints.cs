@@ -66,6 +66,58 @@ public static class PlatformAdminEndpoints
 
         var platform = app.MapGroup("/api/platform").RequireAuthorization("PlatformAdmin");
 
+        platform.MapGet("/overview", async (ClaimsPrincipal principal, DeskDb db) =>
+        {
+            if (await ActiveAdminAsync(principal, db) is null) return Results.Forbid();
+
+            var totalOrganizationsTask = db.Organizations.CountDocumentsAsync(FilterDefinition<DeskOrganization>.Empty);
+            var suspendedOrganizationsTask = db.Organizations.CountDocumentsAsync(x => x.Status == SuspendedStatus);
+            var totalMembersTask = db.Memberships.CountDocumentsAsync(FilterDefinition<DeskMembership>.Empty);
+            var suspendedMembersTask = db.Memberships.CountDocumentsAsync(x => x.Status == MemberStatuses.Suspended);
+            var totalAdministratorsTask = db.PlatformAdmins.CountDocumentsAsync(FilterDefinition<PlatformAdmin>.Empty);
+            var suspendedAdministratorsTask = db.PlatformAdmins.CountDocumentsAsync(x => x.Status == SuspendedStatus);
+            var since = DateTime.UtcNow.AddDays(-30);
+            var newOrganizationsTask = db.Organizations.CountDocumentsAsync(x => x.CreatedAt.HasValue && x.CreatedAt.Value >= since);
+            var newMembersTask = db.Memberships.CountDocumentsAsync(x => x.JoinedAt >= since);
+            var newAdministratorsTask = db.PlatformAdmins.CountDocumentsAsync(x => x.CreatedAt >= since);
+
+            await Task.WhenAll(totalOrganizationsTask, suspendedOrganizationsTask, totalMembersTask,
+                suspendedMembersTask, totalAdministratorsTask, suspendedAdministratorsTask,
+                newOrganizationsTask, newMembersTask, newAdministratorsTask);
+
+            var totalOrganizations = totalOrganizationsTask.Result;
+            var suspendedOrganizations = suspendedOrganizationsTask.Result;
+            var totalMembers = totalMembersTask.Result;
+            var suspendedMembers = suspendedMembersTask.Result;
+            var totalAdministrators = totalAdministratorsTask.Result;
+            var suspendedAdministrators = suspendedAdministratorsTask.Result;
+
+            return Results.Ok(new
+            {
+                organizations = new
+                {
+                    total = totalOrganizations,
+                    active = totalOrganizations - suspendedOrganizations,
+                    suspended = suspendedOrganizations,
+                    createdLast30Days = newOrganizationsTask.Result
+                },
+                members = new
+                {
+                    total = totalMembers,
+                    active = totalMembers - suspendedMembers,
+                    suspended = suspendedMembers,
+                    joinedLast30Days = newMembersTask.Result
+                },
+                administrators = new
+                {
+                    total = totalAdministrators,
+                    active = totalAdministrators - suspendedAdministrators,
+                    suspended = suspendedAdministrators,
+                    createdLast30Days = newAdministratorsTask.Result
+                }
+            });
+        });
+
         platform.MapGet("/me", async (ClaimsPrincipal principal, DeskDb db) =>
         {
             var admin = await ActiveAdminAsync(principal, db);
@@ -257,12 +309,12 @@ public static class PlatformAdminEndpoints
             return Results.Ok(AdminSummary(target));
         });
 
-        platform.MapGet("/audit", async (ClaimsPrincipal principal, DeskDb db) =>
+        platform.MapGet("/audit", async (int? limit, ClaimsPrincipal principal, DeskDb db) =>
         {
             if (await ActiveAdminAsync(principal, db) is null) return Results.Forbid();
             var entries = await db.PlatformAudits.Find(FilterDefinition<PlatformAuditLog>.Empty)
                 .SortByDescending(x => x.CreatedAt)
-                .Limit(200)
+                .Limit(Math.Clamp(limit ?? 200, 1, 200))
                 .ToListAsync();
             var organizationIds = entries.Where(x => x.Action.StartsWith("organization.", StringComparison.Ordinal))
                 .Select(x => x.TargetId).Distinct().ToArray();

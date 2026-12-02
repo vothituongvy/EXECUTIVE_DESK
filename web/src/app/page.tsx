@@ -258,7 +258,7 @@ function Workspace({ session, onSession, onSignOut }: { session: Session; onSess
 
           {/* 3. Nội dung chính, đặt trong khung trắng lớn */}
           <main className="main">
-            <div className="canvas" aria-label={t(sectionTitles[current])}>
+            <div className={current === "settings" ? "canvas settings-canvas" : "canvas"} aria-label={t(sectionTitles[current])}>
               {current === "home" && <HomePage navigate={navigate} activity={activity} />}
               {current === "assistant" && <AssistantPage />}
               {current === "tasks" && <TasksPage key={`t${openNew}`} openNew={openNew} />}

@@ -1,12 +1,17 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
+import { useRouter } from "next/navigation";
 import { Icon, IconName } from "@/components/icons";
-import { ApiError, createPlatformClient, loadPlatformSession, PlatformAdminInfo, PlatformAuditEntry, PlatformOrganization, PlatformSession, publicPost, savePlatformSession } from "@/lib/api";
+import { AdministratorsPanel, OverviewPanel, PasswordPanel } from "@/components/platform-admin/panels";
+import { Footer } from "@/components/shell";
+import { Avatar } from "@/components/ui";
+import { ApiError, createPlatformClient, loadPlatformSession, PlatformAdminInfo, PlatformAuditEntry, PlatformOrganization, PlatformOverview, PlatformSession, savePlatformSession } from "@/lib/api";
 import { LanguageProvider, useLanguage } from "@/lib/i18n";
 
-type ConsoleTab = "organizations" | "administrators" | "audit";
+type ConsoleTab = "overview" | "organizations" | "administrators" | "audit" | "account";
 
 const auditActionLabels: Record<string, string> = {
   "organization.suspended": "Đã tạm ngưng tổ chức",
@@ -23,7 +28,7 @@ export default function PlatformAdminPage() {
 }
 
 function PlatformAdminApp() {
-  const { t } = useLanguage();
+  const router = useRouter();
   const [session, setSession] = useState<PlatformSession | null>(null);
   const [ready, setReady] = useState(false);
 
@@ -35,72 +40,40 @@ function PlatformAdminApp() {
     return () => window.clearTimeout(timer);
   }, []);
 
-  const signIn = (next: PlatformSession) => {
-    savePlatformSession(next);
-    setSession(next);
-  };
+  useEffect(() => {
+    if (ready && !session) router.replace("/");
+  }, [ready, router, session]);
+
   const signOut = () => {
     savePlatformSession(null);
     setSession(null);
   };
 
-  if (!ready) return <main className="center-screen"><p>{t("Đang kiểm tra…")}</p></main>;
-  if (!session) return <PlatformLogin onSignedIn={signIn} />;
+  if (!ready || !session) return null;
   return <PlatformConsole session={session} onSignOut={signOut} />;
-}
-
-function PlatformLogin({ onSignedIn }: { onSignedIn: (session: PlatformSession) => void }) {
-  const { t } = useLanguage();
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    setBusy(true);
-    setError("");
-    try {
-      onSignedIn(await publicPost<PlatformSession>("/api/platform/auth/login", { email, password }));
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t("Đăng nhập không thành công."));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <main className="platform-login-page">
-      <section className="platform-login-card">
-        <div className="brand"><span className="brand-mark"><Icon name="shield" size={19} /></span><span>executive<b>desk</b></span></div>
-        <p className="eyebrow">{t("KHU VỰC QUẢN TRỊ NỀN TẢNG")}</p>
-        <h1>{t("Quản lý toàn hệ thống")}</h1>
-        <p className="muted">{t("Đăng nhập dành riêng cho quản trị viên nền tảng. Tài khoản này không thuộc bất kỳ tổ chức nào.")}</p>
-        <form className="form" onSubmit={submit}>
-          <label>{t("Email")}<input type="email" autoComplete="username" required value={email} onChange={(event) => setEmail(event.target.value)} /></label>
-          <label>{t("Mật khẩu")}<input type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} /></label>
-          {error && <div className="alert error" role="alert"><Icon name="alert" /><span>{error}</span></div>}
-          <button className="btn primary full lg" disabled={busy}>{busy ? t("Đang xử lý…") : t("Đăng nhập quản trị")}</button>
-        </form>
-        <Link className="platform-back-link" href="/">{t("Quay lại trang đăng nhập tổ chức")}</Link>
-      </section>
-    </main>
-  );
 }
 
 function PlatformConsole({ session, onSignOut }: { session: PlatformSession; onSignOut: () => void }) {
   const { language, t } = useLanguage();
   const client = useMemo(() => createPlatformClient(session.accessToken), [session.accessToken]);
   const [administrator, setAdministrator] = useState(session.administrator);
-  const [tab, setTab] = useState<ConsoleTab>("organizations");
+  const [tab, setTab] = useState<ConsoleTab>("overview");
+  const [overview, setOverview] = useState<PlatformOverview | null>(null);
   const [organizations, setOrganizations] = useState<PlatformOrganization[]>([]);
   const [administrators, setAdministrators] = useState<PlatformAdminInfo[]>([]);
   const [audit, setAudit] = useState<PlatformAuditEntry[]>([]);
+  const [recentActivity, setRecentActivity] = useState<PlatformAuditEntry[]>([]);
+  const [recentActivityLoading, setRecentActivityLoading] = useState(false);
   const [query, setQuery] = useState("");
+  const [queryInput, setQueryInput] = useState("");
+  const [headerSearch, setHeaderSearch] = useState("");
   const [organizationStatus, setOrganizationStatus] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const skipOrganizationLoad = useRef(false);
 
   const handleError = useCallback((cause: unknown) => {
     if (cause instanceof ApiError && (cause.status === 401 || cause.status === 403)) {
@@ -109,6 +82,29 @@ function PlatformConsole({ session, onSignOut }: { session: PlatformSession; onS
     }
     setError(cause instanceof Error ? cause.message : t("Đã xảy ra lỗi."));
   }, [onSignOut, t]);
+
+  const loadOverview = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      setOverview(await client.get<PlatformOverview>("/api/platform/overview"));
+    } catch (cause) {
+      handleError(cause);
+    } finally {
+      setLoading(false);
+    }
+  }, [client, handleError]);
+
+  const loadRecentActivity = useCallback(async () => {
+    setRecentActivityLoading(true);
+    try {
+      setRecentActivity(await client.get<PlatformAuditEntry[]>("/api/platform/audit?limit=6"));
+    } catch (cause) {
+      handleError(cause);
+    } finally {
+      setRecentActivityLoading(false);
+    }
+  }, [client, handleError]);
 
   const loadOrganizations = useCallback(async (search = "", status = "") => {
     const params = new URLSearchParams();
@@ -159,12 +155,29 @@ function PlatformConsole({ session, onSignOut }: { session: PlatformSession; onS
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      if (tab === "organizations") void loadOrganizations();
+      if (tab === "overview") {
+        void loadOverview();
+        void loadRecentActivity();
+      }
+      else if (tab === "organizations") {
+        if (skipOrganizationLoad.current) skipOrganizationLoad.current = false;
+        else void loadOrganizations();
+      }
       else if (tab === "administrators") void loadAdministrators();
-      else void loadAudit();
+      else if (tab === "audit") void loadAudit();
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [tab, loadOrganizations, loadAdministrators, loadAudit]);
+  }, [tab, loadOverview, loadRecentActivity, loadOrganizations, loadAdministrators, loadAudit]);
+
+  useEffect(() => {
+    if (!accountMenuOpen) return;
+    const close = () => setAccountMenuOpen(false);
+    const timer = window.setTimeout(() => window.addEventListener("click", close), 0);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("click", close);
+    };
+  }, [accountMenuOpen]);
 
   const changeOrganizationStatus = async (organization: PlatformOrganization) => {
     const status = organization.status === "active" ? "suspended" : "active";
@@ -177,6 +190,7 @@ function PlatformConsole({ session, onSignOut }: { session: PlatformSession; onS
       setNotice(status === "suspended" ? t("Đã tạm ngưng tổ chức.") : t("Đã kích hoạt lại tổ chức."));
       await loadOrganizations(query, organizationStatus);
       if (tab !== "audit") await loadAudit();
+      await loadOverview();
     } catch (cause) {
       handleError(cause);
     }
@@ -193,6 +207,7 @@ function PlatformConsole({ session, onSignOut }: { session: PlatformSession; onS
       setNotice(status === "suspended" ? t("Đã vô hiệu hóa quản trị viên.") : t("Đã kích hoạt lại quản trị viên."));
       await loadAdministrators();
       await loadAudit();
+      await loadOverview();
     } catch (cause) {
       handleError(cause);
     }
@@ -203,42 +218,123 @@ function PlatformConsole({ session, onSignOut }: { session: PlatformSession; onS
     timeStyle: "short",
   }).format(new Date(value));
 
+  const changeMyPassword = async (data: { currentPassword: string; newPassword: string }) => {
+    setError("");
+    setNotice("");
+    try {
+      await client.post("/api/platform/auth/change-password", data);
+      setNotice(t("Mật khẩu đã được cập nhật."));
+      await loadAudit();
+      return true;
+    } catch (cause) {
+      handleError(cause);
+      return false;
+    }
+  };
+
+  const submitHeaderSearch = (event: FormEvent) => {
+    event.preventDefault();
+    const search = headerSearch.trim();
+    setQuery(search);
+    setQueryInput(search);
+    setOrganizationStatus("");
+    setError("");
+    setNotice("");
+    if (tab !== "organizations") {
+      skipOrganizationLoad.current = true;
+      setTab("organizations");
+    }
+    void loadOrganizations(search, "");
+  };
+
+  const navigateTab = (next: ConsoleTab) => {
+    setTab(next);
+    setError("");
+    setNotice("");
+    setSidebarOpen(false);
+    setAccountMenuOpen(false);
+    if (next === "organizations") {
+      setQuery("");
+      setQueryInput("");
+      setOrganizationStatus("");
+    }
+  };
+
   const tabs: { id: ConsoleTab; label: string; icon: IconName }[] = [
+    { id: "overview", label: t("Tổng quan"), icon: "grid" },
     { id: "organizations", label: t("Tổ chức"), icon: "building" },
     { id: "administrators", label: t("Quản trị viên"), icon: "users" },
     { id: "audit", label: t("Nhật ký hệ thống"), icon: "audit" },
+    { id: "account", label: t("Tài khoản"), icon: "user" },
   ];
 
   return (
-    <main className="platform-page">
-      <header className="platform-header">
-        <Link href="/" className="brand"><span className="brand-mark"><Icon name="shield" size={19} /></span><span>executive<b>desk</b></span></Link>
-        <div className="platform-account">
-          <span><strong>{administrator.displayName}</strong><small>{administrator.email}</small></span>
-          <button className="btn small" onClick={onSignOut}><Icon name="logout" size={16} />{t("Đăng xuất")}</button>
+    <div className="platform-page app-shell">
+      {sidebarOpen && <div className="sidebar-backdrop" onClick={() => setSidebarOpen(false)} />}
+      <aside className={`sidebar platform-nav-sidebar ${sidebarOpen ? "open" : ""}`}>
+        <Link href="/platform-admin" className="brand"><span className="brand-mark"><Image src="/executive-desk-mark.png" alt="" width={34} height={34} /></span><span>executive<b>desk</b></span></Link>
+        <div className="org-card">
+          <span className="org-avatar"><Icon name="shield" size={17} /></span>
+          <span className="org-text"><strong>{t("Quản trị nền tảng")}</strong><small>{t("Quản lý toàn hệ thống")}</small></span>
         </div>
-      </header>
+        <nav aria-label={t("Điều hướng quản trị nền tảng")}>
+          <p className="side-label">{t("Quản trị")}</p>
+          {tabs.map((item) => (
+            <button key={item.id} className={`nav-item ${tab === item.id ? "active" : ""}`}
+              onClick={() => navigateTab(item.id)} aria-current={tab === item.id ? "page" : undefined}>
+              <Icon name={item.icon} /><span className="nav-label">{item.label}</span>
+            </button>
+          ))}
+        </nav>
+      </aside>
 
-      <div className="platform-main">
+      <div className="main-column">
+        <header className="header">
+          <button className="icon-btn only-sm" onClick={() => setSidebarOpen((open) => !open)} aria-label={t("Mở menu")} aria-expanded={sidebarOpen}><Icon name="menu" /></button>
+          <form className="search-box platform-header-search" onSubmit={submitHeaderSearch}>
+            <div className="search-field">
+              <Icon name="search" size={16} />
+              <input value={headerSearch} onChange={(event) => setHeaderSearch(event.target.value)}
+                aria-label={t("Tìm kiếm tổ chức")} />
+            </div>
+          </form>
+          <div className="header-right">
+            <button className="icon-btn bell" aria-label={t("Mở nhật ký hệ thống")} title={t("Nhật ký hệ thống")}
+              onClick={() => navigateTab("audit")}><Icon name="bell" size={20} /></button>
+            <div className="dropdown">
+              <button className="user-btn" onClick={(event) => { event.stopPropagation(); setAccountMenuOpen((open) => !open); }} aria-expanded={accountMenuOpen}>
+                <Avatar name={administrator.displayName} />
+                <span className="user-text hide-md"><strong>{administrator.displayName}</strong><small>{t("Quản trị viên hệ thống")}</small></span>
+                <Icon name="chevronDown" size={14} />
+              </button>
+              {accountMenuOpen && (
+                <div className="menu right account-menu" onClick={(event) => event.stopPropagation()}>
+                  <div className="menu-profile"><strong>{administrator.displayName}</strong><small>{administrator.email}</small></div>
+                  <button onClick={() => navigateTab("account")}><Icon name="settings" />{t("Tài khoản")}</button>
+                  <button className="danger" onClick={onSignOut}><Icon name="logout" />{t("Đăng xuất")}</button>
+                </div>
+              )}
+            </div>
+          </div>
+        </header>
+
+        <main className="main">
+          <div className="canvas">
         <div className="platform-title">
           <div>
             <p className="eyebrow">{t("BẢNG ĐIỀU KHIỂN NỀN TẢNG")}</p>
             <h1>{t("Quản lý toàn hệ thống")}</h1>
             <p className="muted">{t("Quản lý vòng đời tổ chức và tài khoản quản trị. Không truy cập dữ liệu công việc của các tổ chức.")}</p>
           </div>
-          <Link className="platform-back-link" href="/">{t("Vào ứng dụng tổ chức")}</Link>
         </div>
 
-        <nav className="platform-tabs" aria-label={t("Điều hướng quản trị nền tảng")}>
-          {tabs.map((item) => (
-            <button key={item.id} className={tab === item.id ? "platform-tab active" : "platform-tab"} onClick={() => { setTab(item.id); setError(""); setNotice(""); }}>
-              <Icon name={item.icon} size={17} />{item.label}
-            </button>
-          ))}
-        </nav>
-
+        <div className="platform-content">
         {error && <div className="alert error platform-alert" role="alert"><Icon name="alert" /><span>{error}</span></div>}
         {notice && <div className="alert platform-success" role="status"><Icon name="check" /><span>{notice}</span></div>}
+
+        {tab === "overview" && (loading ? <section className="card platform-panel"><p className="platform-empty">{t("Đang tải…")}</p></section>
+          : overview ? <OverviewPanel overview={overview} recentActivity={recentActivity} recentActivityLoading={recentActivityLoading}
+            date={date} onViewAudit={() => navigateTab("audit")} /> : <section className="card platform-panel"><p className="platform-empty">{t("Chưa có dữ liệu thống kê.")}</p></section>)}
 
         {tab === "organizations" && (
           <section className="card platform-panel">
@@ -246,8 +342,8 @@ function PlatformConsole({ session, onSignOut }: { session: PlatformSession; onS
               <div><h2>{t("Tổ chức")}</h2><p>{t("Tìm kiếm, xem người quản trị liên hệ và thay đổi trạng thái tổ chức.")}</p></div>
               <span className="badge tone-blue">{organizations.length} / 300</span>
             </div>
-            <form className="platform-filters" onSubmit={(event) => { event.preventDefault(); void loadOrganizations(query, organizationStatus); }}>
-              <label className="platform-search"><Icon name="search" size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("Tìm theo tên hoặc mã tổ chức")} /></label>
+            <form className="platform-filters" onSubmit={(event) => { event.preventDefault(); const search = queryInput.trim(); setQuery(search); void loadOrganizations(search, organizationStatus); }}>
+              <label className="platform-search"><Icon name="search" size={16} /><input aria-label={t("Tìm theo tên hoặc mã tổ chức")} value={queryInput} onChange={(event) => setQueryInput(event.target.value)} /></label>
               <select aria-label={t("Lọc trạng thái tổ chức")} value={organizationStatus} onChange={(event) => setOrganizationStatus(event.target.value)}>
                 <option value="">{t("Tất cả trạng thái")}</option><option value="active">{t("Đang hoạt động")}</option><option value="suspended">{t("Đang tạm ngưng")}</option>
               </select>
@@ -286,19 +382,7 @@ function PlatformConsole({ session, onSignOut }: { session: PlatformSession; onS
               setNotice(t("Đã tạo quản trị viên nền tảng."));
               await loadAdministrators();
               await loadAudit();
-              return true;
-            } catch (cause) {
-              handleError(cause);
-              return false;
-            }
-          }}
-          onChangePassword={async (data) => {
-            setError("");
-            setNotice("");
-            try {
-              await client.post("/api/platform/auth/change-password", data);
-              setNotice(t("Mật khẩu đã được cập nhật."));
-              await loadAudit();
+              await loadOverview();
               return true;
             } catch (cause) {
               handleError(cause);
@@ -323,97 +407,12 @@ function PlatformConsole({ session, onSignOut }: { session: PlatformSession; onS
             )}
           </section>
         )}
-      </div>
-    </main>
-  );
-}
-
-function AdministratorsPanel({ administrators, currentId, loading, onCreate, onChangePassword, onChangeStatus, date }: {
-  administrators: PlatformAdminInfo[];
-  currentId: string;
-  loading: boolean;
-  onCreate: (data: { email: string; displayName: string; password: string }) => Promise<boolean>;
-  onChangePassword: (data: { currentPassword: string; newPassword: string }) => Promise<boolean>;
-  onChangeStatus: (administrator: PlatformAdminInfo) => void;
-  date: (value: string) => string;
-}) {
-  const { t } = useLanguage();
-  const [email, setEmail] = useState("");
-  const [displayName, setDisplayName] = useState("");
-  const [password, setPassword] = useState("");
-  const [creating, setCreating] = useState(false);
-  const [currentPassword, setCurrentPassword] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [passwordError, setPasswordError] = useState("");
-  const [changingPassword, setChangingPassword] = useState(false);
-
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    setCreating(true);
-    try {
-      if (await onCreate({ email, displayName, password })) {
-        setEmail("");
-        setDisplayName("");
-        setPassword("");
-      }
-    } finally {
-      setCreating(false);
-    }
-  }
-
-  async function submitPasswordChange(event: FormEvent) {
-    event.preventDefault();
-    setPasswordError("");
-    if (newPassword !== confirmPassword) {
-      setPasswordError(t("Xác nhận mật khẩu mới không khớp."));
-      return;
-    }
-    setChangingPassword(true);
-    try {
-      if (await onChangePassword({ currentPassword, newPassword })) {
-        setCurrentPassword("");
-        setNewPassword("");
-        setConfirmPassword("");
-      }
-    } finally {
-      setChangingPassword(false);
-    }
-  }
-
-  return (
-    <section className="platform-admin-grid">
-      <div className="card platform-panel">
-        <div className="platform-panel-heading"><div><h2>{t("Quản trị viên nền tảng")}</h2><p>{t("Các tài khoản này quản lý tổ chức, không thuộc tenant.")}</p></div></div>
-        {loading ? <p className="platform-empty">{t("Đang tải…")}</p> : administrators.map((admin) => (
-          <div className="platform-admin-row" key={admin.id}>
-            <div><strong>{admin.displayName}</strong><small>{admin.email} · {date(admin.createdAt)}</small></div>
-            <span className={`badge ${admin.status === "active" ? "tone-green" : "tone-red"}`}>{admin.status === "active" ? t("Hoạt động") : t("Đã vô hiệu hóa")}</span>
-            <button className={`btn small ${admin.status === "active" ? "danger" : ""}`} disabled={admin.id === currentId && admin.status === "active"} onClick={() => onChangeStatus(admin)}>
-              {admin.status === "active" ? t("Vô hiệu hóa") : t("Kích hoạt")}
-            </button>
+        {tab === "account" && <PasswordPanel onChangePassword={changeMyPassword} />}
           </div>
-        ))}
+          </div>
+        </main>
+        <Footer />
       </div>
-      <div className="card platform-panel">
-        <div className="platform-panel-heading"><div><h2>{t("Thêm quản trị viên")}</h2><p>{t("Chia sẻ mật khẩu ban đầu an toàn và yêu cầu đổi sau khi đăng nhập.")}</p></div></div>
-        <form className="form" onSubmit={submit}>
-          <label>{t("Họ và tên")}<input required maxLength={100} value={displayName} onChange={(event) => setDisplayName(event.target.value)} /></label>
-          <label>{t("Email")}<input type="email" required maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} /></label>
-          <label>{t("Mật khẩu tạm thời (tối thiểu 12 ký tự)")}<input type="password" required minLength={12} maxLength={256} autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} /></label>
-          <button className="btn primary" disabled={creating}>{creating ? t("Đang tạo…") : t("Tạo quản trị viên")}</button>
-        </form>
-        <div className="platform-password-section">
-          <div className="platform-panel-heading"><div><h2>{t("Đổi mật khẩu của tôi")}</h2><p>{t("Cập nhật mật khẩu đăng nhập quản trị nền tảng.")}</p></div></div>
-          <form className="form" onSubmit={submitPasswordChange}>
-            <label>{t("Mật khẩu hiện tại")}<input type="password" autoComplete="current-password" required maxLength={256} value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} /></label>
-            <label>{t("Mật khẩu mới")}<input type="password" autoComplete="new-password" required minLength={12} maxLength={256} value={newPassword} onChange={(event) => setNewPassword(event.target.value)} /></label>
-            <label>{t("Xác nhận mật khẩu mới")}<input type="password" autoComplete="new-password" required minLength={12} maxLength={256} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} /></label>
-            {passwordError && <div className="alert error" role="alert"><Icon name="alert" /><span>{passwordError}</span></div>}
-            <button className="btn" disabled={changingPassword}>{changingPassword ? t("Đang lưu…") : t("Đổi mật khẩu")}</button>
-          </form>
-        </div>
-      </div>
-    </section>
+    </div>
   );
 }

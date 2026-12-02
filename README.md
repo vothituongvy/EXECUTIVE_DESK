@@ -125,7 +125,7 @@ Tắt demo seeding bằng `$env:Demo__Enabled = "false"` trước khi chạy API
 
 ## Quản trị toàn hệ thống
 
-Quản trị viên nền tảng dùng luôn màn hình đăng nhập chung tại `http://localhost:3000`: nhập email và mật khẩu, hệ thống tự chuyển đến khu vực quản trị phù hợp. Đây không phải vai trò Owner/Admin trong một tổ chức. Tài khoản nền tảng có thể xem danh sách tổ chức, thông tin liên hệ quản trị viên, tạm ngưng/kích hoạt tổ chức, quản lý các tài khoản nền tảng khác và xem nhật ký. Tài khoản này không được cấp quyền xem công việc, tài liệu, cuộc họp hay dữ liệu nghiệp vụ của tenant. Khi tổ chức bị tạm ngưng, các phiên đang đăng nhập của thành viên cũng bị từ chối ở API.
+Quản trị viên nền tảng dùng luôn màn hình đăng nhập chung tại `http://localhost:3000`: nhập email và mật khẩu, hệ thống tự chuyển đến khu vực quản trị phù hợp. Đây không phải vai trò Owner/Admin trong một tổ chức. Khu vực quản trị có menu dọc, trang Tổng quan với thống kê tổ chức/thành viên theo trạng thái, danh sách tổ chức, quản lý tài khoản quản trị, nhật ký và mục Tài khoản để đổi mật khẩu. Tài khoản nền tảng không được cấp quyền xem công việc, tài liệu, cuộc họp hay dữ liệu nghiệp vụ của tenant. Khi tổ chức bị tạm ngưng, các phiên đang đăng nhập của thành viên cũng bị từ chối ở API.
 
 ### Khởi tạo quản trị viên nền tảng đầu tiên
 

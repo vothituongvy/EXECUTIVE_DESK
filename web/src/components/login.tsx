@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { apiUrl, publicGet, publicPost, savePlatformSession, saveSession, Session, WebLoginResult } from "@/lib/api";
 import { Icon, IconName } from "./icons";
@@ -16,7 +17,7 @@ const features: [IconName, string, string][] = [
 ];
 
 export function LoginScreen({ onSignedIn, inviteToken }: { onSignedIn: (session: Session) => void; inviteToken: string | null }) {
-  const { language, t } = useLanguage();
+  const { t } = useLanguage();
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -61,7 +62,7 @@ export function LoginScreen({ onSignedIn, inviteToken }: { onSignedIn: (session:
   return (
     <main className="login-screen">
       <section className="login-brand">
-        <div className="brand light"><span className="brand-mark">E</span><span>executive<b>desk</b></span></div>
+        <div className="brand light"><span className="brand-mark"><Image src="/executive-desk-mark.png" alt="" width={34} height={34} /></span><span>executive<b>desk</b></span></div>
         <h1>{t("Điều hành rõ ràng,")}<br />{t("mọi người cùng nhịp.")}</h1>
         <p>{t("Nền tảng điều hành cho ban giám đốc, trợ lý, thư ký và các phòng ban.")}</p>
         <ul>
@@ -82,9 +83,9 @@ export function LoginScreen({ onSignedIn, inviteToken }: { onSignedIn: (session:
           </p>
           <form onSubmit={submit} className="form">
             {inviteToken ? (
-              <label>{t("Họ và tên")}<input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("Để trống nếu đã có tài khoản")} autoComplete="name" /></label>
+              <label>{t("Họ và tên")}<input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" /></label>
             ) : (
-              <label>{t("Email")}<div className="input-icon"><Icon name="mail" size={16} /><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="username" placeholder={language === "en" ? "name@company.com" : "ban@congty.vn"} /></div></label>
+              <label>{t("Email")}<div className="input-icon"><Icon name="mail" size={16} /><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="username" /></div></label>
             )}
             <label>{t("Mật khẩu")}
               <div className="input-icon">

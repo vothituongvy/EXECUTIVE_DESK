@@ -1,0 +1,89 @@
+/* ═══════════ Màn hình nhỏ ═══════════ */
+@media (max-width: 1360px) {
+  .quests { grid-template-columns: 1fr 1fr; }
+}
+
+@media (max-width: 1100px) {
+  .guide-layout { grid-template-columns: 1fr; }
+  .guide-toc { position: static; flex-flow: row wrap; }
+  .home-grid { grid-template-columns: 1fr; }
+  .rules { grid-template-columns: repeat(2, 1fr); }
+  .login-screen { grid-template-columns: 1fr; }
+  .login-brand { display: none; }
+  .hero { flex-direction: column; align-items: flex-start; }
+  .hero-actions { justify-content: flex-start; }
+  .canvas { padding: 28px; }
+  .platform-chart-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .platform-chart-card:last-child { grid-column: 1 / -1; }
+}
+
+@media (max-width: 900px) {
+  .user-text.hide-md { display: none !important; }
+  .only-sm { display: inline-grid !important; }
+  .sidebar { z-index: 35; transform: translateX(-100%); transition: transform .2s ease; box-shadow: var(--shadow-lg); }
+  .sidebar.open { transform: none; }
+  .sidebar-backdrop { position: fixed; inset: 0; z-index: 34; display: block; background: #16181f55; }
+  .main-column { margin-left: 0; }
+  .header { padding: 0 14px; }
+  .main { padding: 12px 10px 4px; }
+  .canvas { padding: 22px 16px; border-radius: 12px; }
+  .footer { padding: 14px; }
+  .hero h1 { font-size: 30px; }
+  .hero-sub { font-size: 16px; }
+  .quests { grid-template-columns: 1fr; }
+  .focus-head { flex-direction: column; align-items: stretch; }
+  .focus-count { width: auto; flex-direction: row; justify-content: center; gap: 8px; }
+  .kpi { padding: 16px; }
+  .kpi strong { font-size: 30px; }
+  .page-title-row { flex-wrap: wrap; }
+  .page-actions { width: 100%; justify-content: flex-start; }
+  .page-title h1 { font-size: 26px; }
+  .grid-2, .grid-3, .details, .rules { grid-template-columns: 1fr; }
+  .search { min-width: 0; width: 100%; }
+  .task-meta .badge { display: none; }
+  .demo-list { grid-template-columns: 1fr; }
+  .kanban-board { grid-template-columns: repeat(2, minmax(220px, 1fr)); }
+  .platform-admin-grid { grid-template-columns: 1fr; }
+  .platform-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .platform-chart-grid { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 640px) {
+  .hide-sm { display: none !important; }
+  .header { gap: 8px; padding: 0 8px; }
+  .menu.wide { width: min(340px, calc(100vw - 20px)); }
+  .kpis { grid-template-columns: 1fr 1fr; }
+  .kpi { padding-left: 4px; border-top: 1px solid var(--line); border-left: 0; }
+  .kanban-board, .report-grid, .report-kpis, .report-filters { grid-template-columns: 1fr; }
+  .report-workload-card { grid-column: auto; }
+  .document-row { align-items: flex-start; }
+  .document-actions { flex-direction: column; align-items: flex-end; }
+  .document-actions .btn { min-height: 32px; padding: 0 9px; }
+  .platform-title { align-items: flex-start; flex-direction: column; gap: 12px; }
+  .platform-title h1 { font-size: 23px; }
+  .platform-stat-grid { gap: 8px; }
+  .platform-stat-card { grid-template-columns: 34px minmax(0, 1fr); gap: 2px 7px; padding: 11px; }
+  .platform-stat-icon { width: 32px; height: 32px; }
+  .platform-stat-card > span:not(.platform-stat-icon) { font-size: 11px; }
+  .platform-stat-card > strong { font-size: 21px; }
+  .platform-chart-row { grid-template-columns: minmax(76px, 95px) minmax(0, 1fr) 42px; gap: 8px; }
+  .platform-overview-footer { grid-template-columns: 1fr; }
+  .platform-filters { align-items: stretch; flex-direction: column; padding: 14px; }
+  .platform-filters select { width: 100%; }
+  .platform-admin-row { flex-wrap: wrap; padding: 12px 14px; }
+  .platform-admin-row > div { flex-basis: calc(100% - 6px); }
+  .platform-audit-list { padding: 4px 14px; }
+  .platform-audit-row { flex-wrap: wrap; }
+  .platform-audit-row time { margin-left: 46px; }
+}
+
+@media print {
+  body { background: #fff; }
+  .sidebar, .header, .footer, .toasts, .report-no-print, .report-actions { display: none !important; }
+  .main-column { margin: 0 !important; }
+  .main { padding: 0 !important; }
+  .canvas { padding: 0 !important; border: 0 !important; box-shadow: none !important; }
+  .report-page .page-header { margin-bottom: 12px; }
+}
+
+/* rev 7 */

@@ -107,7 +107,7 @@ function NewDelegationModal({ options, onClose }: { options: string[]; onClose: 
               {people.filter((p) => p.id !== me.id).map((p) => <option key={p.id} value={p.id}>{p.name} · {t(p.position || p.department)}</option>)}
             </select>
           </label>
-          <label>{t("Lý do")}<input name="reason" placeholder={t("VD: Công tác nước ngoài")} maxLength={300} /></label>
+          <label>{t("Lý do")}<input name="reason" maxLength={300} /></label>
         </div>
         <div className="grid-2">
           <label>{t("Từ")}<input name="startsAt" type="datetime-local" required defaultValue={toLocalInput(start)} /></label>

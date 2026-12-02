@@ -1,0 +1,16 @@
+/* ═══════════ Trang Hướng dẫn ═══════════ */
+.guide-layout { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 28px; align-items: start; }
+.guide-toc { position: sticky; top: calc(var(--header-h) + 16px); display: flex; flex-direction: column; gap: 2px; }
+.guide-toc button { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 0; border-radius: 7px; background: none; color: var(--ink-2); text-align: left; font-size: 14px; }
+.guide-toc button svg { color: #8a93a2; }
+.guide-toc button:hover { background: var(--hover); }
+.guide-toc button.active { background: var(--primary-soft); color: var(--primary); font-weight: 600; }
+.guide-toc button.active svg { color: var(--primary); }
+.guide-content { display: flex; flex-direction: column; gap: 16px; }
+.guide-section { padding: 20px 22px; border: 1px solid var(--line); border-radius: 12px; background: #fff; scroll-margin-top: calc(var(--header-h) + 16px); }
+.guide-section-head { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 14px; }
+.guide-section-head > div { flex: 1; }
+.guide-section-head h2 { font-size: 17px; font-weight: 600; }
+.guide-section-head p { margin-top: 2px; color: var(--muted); font-size: 14px; }
+.guide-icon { display: grid; width: 36px; height: 36px; flex: 0 0 auto; place-items: center; border-radius: 9px; background: var(--primary-soft); color: var(--primary); }
+.guide-section .guide-steps { display: flex; flex-direction: column; gap: 10px; margin: 0; }

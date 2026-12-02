@@ -1,0 +1,158 @@
+/* ═══════════ Quản trị nền tảng ═══════════ */
+.platform-page { min-height: 100vh; background: var(--canvas); }
+.platform-header-search { min-width: 0; max-width: 560px; flex: 1; }
+.platform-header-search .search-field { width: 100%; }
+.platform-title { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 24px; }
+.platform-title h1 { margin: 3px 0 5px; font-size: 27px; font-weight: 700; }
+.platform-title .muted { font-size: 14px; }
+.platform-content { min-width: 0; }
+.platform-overview { display: grid; gap: 16px; }
+.platform-stat-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.platform-stat-card { display: grid; grid-template-columns: 42px minmax(0, 1fr); grid-template-rows: auto auto; align-items: center; gap: 2px 10px; padding: 16px; }
+.platform-stat-card > span:not(.platform-stat-icon) { min-width: 0; color: var(--muted); font-size: 13px; line-height: 1.25; white-space: normal; }
+.platform-stat-card > strong { font-size: 26px; font-weight: 700; line-height: 1.2; }
+.platform-stat-icon { display: grid; width: 40px; height: 40px; grid-row: 1 / 3; place-items: center; border-radius: 10px; background: var(--primary-soft); color: var(--primary); }
+.platform-stat-card.tone-green .platform-stat-icon { background: var(--green-soft); color: var(--green); }
+.platform-stat-card.tone-red .platform-stat-icon { background: var(--red-soft); color: var(--red); }
+.platform-stat-card.tone-purple .platform-stat-icon { background: #f2edff; color: #7047b5; }
+.platform-chart-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.platform-chart-card { padding: 0; overflow: hidden; }
+.platform-chart-rows { display: grid; gap: 20px; padding: 20px 22px 24px; }
+.platform-chart-row { display: grid; grid-template-columns: minmax(95px, 130px) minmax(0, 1fr) 54px; align-items: center; gap: 12px; font-size: 13px; }
+.platform-chart-track { height: 10px; overflow: hidden; border-radius: 99px; background: var(--line-soft); }
+.platform-chart-fill { display: block; height: 100%; min-width: 0; border-radius: inherit; transition: width .25s ease; }
+.platform-chart-fill.active { background: var(--green); }
+.platform-chart-fill.suspended { background: var(--red); }
+.platform-chart-row > strong { text-align: right; font-variant-numeric: tabular-nums; }
+.platform-overview-footer { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; padding: 18px 22px; }
+.platform-overview-footer > div { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13px; }
+.platform-overview-footer svg { flex: 0 0 auto; color: var(--primary); }
+.platform-overview-footer strong { margin-left: auto; color: var(--ink); font-size: 18px; }
+.platform-account-panel { width: 100%; max-width: none; }
+.platform-account-panel .form { padding: 20px 22px 24px; }
+.platform-panel { padding: 0; overflow: hidden; }
+.platform-panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 20px 22px; border-bottom: 1px solid var(--line-soft); }
+.platform-panel-heading h2 { font-size: 17px; font-weight: 700; }
+.platform-panel-heading p { margin-top: 2px; color: var(--muted); font-size: 13px; }
+.platform-filters { display: flex; align-items: center; gap: 10px; padding: 16px 22px; border-bottom: 1px solid var(--line-soft); }
+.platform-filters select { width: auto; min-width: 170px; }
+.platform-search { position: relative; display: flex; min-width: 200px; flex: 1; align-items: center; }
+.platform-search > svg { position: absolute; left: 12px; color: var(--muted); }
+.platform-search input { padding-left: 36px; }
+.platform-table { min-width: 850px; }
+.platform-table th { white-space: nowrap; }
+.platform-table td { min-width: 130px; }
+.platform-table td:first-child { min-width: 220px; }
+.platform-table td small { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; }
+.platform-table td strong { font-weight: 600; }
+.platform-empty { padding: 30px 22px; color: var(--muted); text-align: center; }
+.platform-alert, .platform-success { margin-bottom: 14px; }
+.platform-success { border: 1px solid #cfe7d9; background: var(--green-soft); color: var(--green); }
+.platform-admin-grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(300px, .8fr); align-items: start; gap: 16px; }
+.platform-admin-grid .platform-panel { padding-bottom: 20px; }
+.platform-admin-grid .form { padding: 20px 22px 0; }
+.platform-activity-card { min-width: 0; }
+.platform-admin-row { display: flex; min-height: 68px; align-items: center; gap: 12px; padding: 12px 22px; border-bottom: 1px solid var(--line-soft); }
+.platform-admin-row:last-child { border-bottom: 0; }
+.platform-admin-row > div { display: flex; min-width: 0; flex: 1; flex-direction: column; }
+.platform-admin-row small { color: var(--muted); font-size: 12px; }
+.platform-audit-list { padding: 4px 22px; }
+.platform-audit-row { display: flex; align-items: flex-start; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--line-soft); }
+.platform-audit-row:last-child { border-bottom: 0; }
+.platform-audit-icon { display: grid; width: 34px; height: 34px; flex: 0 0 auto; place-items: center; border-radius: 9px; background: var(--primary-soft); color: var(--primary); }
+.platform-audit-row > div { display: flex; min-width: 0; flex: 1; flex-direction: column; }
+.platform-audit-row small, .platform-audit-row p { overflow-wrap: anywhere; color: var(--muted); font-size: 13px; }
+.platform-audit-row p { margin-top: 4px; color: var(--ink-2); }
+.platform-audit-row time { color: var(--muted); font-size: 12px; white-space: nowrap; }
+
+/* Trang tổng quan */
+.home-main { min-width: 0; }
+.notification-settings { display: flex; flex-direction: column; padding: 2px 6px 6px; }
+.notification-setting { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 4px; color: var(--ink-2); font-size: 13px; font-weight: 500; cursor: pointer; }
+.notification-setting input { position: relative; width: 34px; min-height: 20px; height: 20px; flex: 0 0 auto; margin: 0; appearance: none; border: 0; border-radius: 999px; background: #d1d5db; cursor: pointer; transition: background .15s; }
+.notification-setting input::after { position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: var(--shadow-sm); content: ""; transition: transform .15s; }
+.notification-setting input:checked { background: var(--primary); }
+.notification-setting input:checked::after { transform: translateX(14px); }
+.notification-setting input:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+/* Dự án và Kanban */
+.project-page-actions, .project-board-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.archive-filter { display: inline-flex; flex-direction: row; align-items: center; gap: 7px; color: var(--muted); font-size: 13px; font-weight: 500; }
+.archive-filter input { width: 16px; min-height: 16px; margin: 0; accent-color: var(--primary); }
+.project-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+.project-card { display: flex; min-height: 210px; flex-direction: column; gap: 12px; }
+.project-open { display: flex; width: 100%; flex: 1; flex-direction: column; gap: 11px; padding: 0; border: 0; background: none; text-align: left; }
+.project-card-head { display: flex; align-items: center; gap: 10px; }
+.project-card-head strong { overflow: hidden; font-size: 16px; text-overflow: ellipsis; white-space: nowrap; }
+.project-description { display: -webkit-box; min-height: 42px; overflow: hidden; color: var(--muted); font-size: 13px; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.project-meta, .project-foot { display: flex; justify-content: space-between; gap: 10px; color: var(--muted); font-size: 12px; }
+.project-progress { display: block; height: 7px; overflow: hidden; border-radius: 999px; background: var(--gray-soft); }
+.project-progress i { display: block; height: 100%; border-radius: inherit; background: var(--green); }
+.project-controls { display: flex; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line-soft); }
+.project-board-meta { display: flex; flex-wrap: wrap; gap: 14px; margin: -8px 0 16px; color: var(--muted); font-size: 13px; }
+.kanban-board { display: grid; grid-template-columns: repeat(4, minmax(200px, 1fr)); gap: 12px; overflow-x: auto; align-items: start; }
+.kanban-column { min-width: 200px; min-height: 260px; padding: 10px; border: 1px solid var(--line); border-radius: 11px; background: #f8f9fb; }
+.kanban-column > header { display: flex; align-items: center; justify-content: space-between; padding: 3px 4px 10px; font-size: 13px; }
+.kanban-column > header span { min-width: 23px; padding: 1px 6px; border-radius: 999px; background: #e9edf3; color: var(--muted); text-align: center; font-size: 12px; }
+.kanban-items { display: flex; flex-direction: column; gap: 8px; }
+.kanban-task { display: flex; flex-direction: column; gap: 8px; padding: 11px; border: 1px solid var(--line); border-radius: 9px; background: #fff; box-shadow: var(--shadow-sm); }
+.kanban-task[draggable="true"] { cursor: grab; }
+.kanban-task[draggable="true"]:active { cursor: grabbing; }
+.kanban-task-open { display: flex; flex-direction: column; gap: 5px; padding: 0; border: 0; background: none; text-align: left; }
+.kanban-task-open strong { font-size: 14px; font-weight: 600; }
+.kanban-task-open span, .kanban-task-open small { color: var(--muted); font-size: 12px; }
+.kanban-task select { min-height: 30px; padding: 4px 7px; font-size: 12px; }
+.kanban-empty { padding: 14px 4px; color: #9aa1ad; text-align: center; font-size: 12px; }
+.task-checklist { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line-soft); }
+.checklist-heading, .checklist-row, .checklist-row label, .checklist-add { display: flex; align-items: center; }
+.checklist-heading { justify-content: space-between; color: var(--muted); font-size: 13px; }
+.checklist-heading h3 { color: var(--ink-2); font-size: 14px; font-weight: 600; }
+.checklist-items { display: flex; flex-direction: column; gap: 2px; }
+.checklist-row { justify-content: space-between; gap: 6px; }
+.checklist-row label { min-width: 0; flex: 1; flex-direction: row; gap: 8px; padding: 5px 2px; font-size: 13px; font-weight: 400; }
+.checklist-row label input { width: 16px; min-height: 16px; flex: 0 0 auto; margin: 0; accent-color: var(--green); }
+.checklist-row.done label span { color: var(--muted); text-decoration: line-through; }
+.checklist-add { gap: 8px; }
+.checklist-add input { min-width: 0; }
+
+/* Trung tâm tài liệu */
+.document-upload { margin-bottom: 16px; }
+.document-upload-actions, .document-toolbar { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px; }
+.document-toolbar { margin-bottom: 10px; }
+.document-search { width: min(100%, 380px); }
+.document-list { display: flex; flex-direction: column; }
+.document-row { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 12px 2px; border-top: 1px solid var(--line-soft); }
+.document-row:first-child { border-top: 0; }
+.document-icon { display: grid; width: 38px; height: 38px; flex: 0 0 auto; place-items: center; border-radius: 9px; background: var(--blue-soft); color: var(--blue); }
+.document-details { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 3px; }
+.document-details strong, .document-details > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.document-details strong { font-size: 14px; }
+.document-details > span, .document-details small { color: var(--muted); font-size: 12px; }
+.document-details small { display: flex; align-items: center; gap: 4px; color: var(--primary); }
+.document-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 4px; }
+
+/* Báo cáo */
+.report-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.report-filter-card { margin-bottom: 16px; }
+.report-filters { display: grid; grid-template-columns: repeat(3, minmax(150px, 1fr)); gap: 12px; }
+.report-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+.report-kpis .card { display: flex; min-height: 112px; flex-direction: column; justify-content: space-between; }
+.report-kpi-label { color: var(--muted); font-size: 13px; }
+.report-kpis strong { font-size: 28px; line-height: 1; }
+.report-kpis strong.bad { color: var(--red); }
+.report-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.report-workload-card { grid-column: 1 / -1; }
+.report-bars, .report-projects { display: flex; flex-direction: column; gap: 12px; padding: 4px 0; }
+.report-bar-row { display: grid; grid-template-columns: 105px 1fr 30px; align-items: center; gap: 10px; font-size: 13px; }
+.report-bar-row > div { height: 8px; overflow: hidden; border-radius: 999px; background: var(--gray-soft); }
+.report-bar-row i { display: block; height: 100%; border-radius: inherit; background: var(--primary); }
+.report-bar-row strong { text-align: right; }
+.report-project { display: flex; flex-direction: column; gap: 6px; }
+.report-project > div:first-child { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; }
+.report-project > div:first-child span { color: var(--muted); white-space: nowrap; }
+.report-table-wrap { overflow-x: auto; }
+.report-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.report-table th, .report-table td { padding: 9px 10px; border-bottom: 1px solid var(--line-soft); text-align: left; }
+.report-table th { color: var(--muted); font-weight: 600; }
+.report-table td:last-child, .report-table th:last-child { text-align: right; }
+.report-footnote { margin-top: 12px; color: var(--muted); font-size: 12px; }
