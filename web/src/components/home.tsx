@@ -170,19 +170,19 @@ export function HomePage({ navigate, activity }: { navigate: (section: Section, 
   );
 }
 
-export function AssistantPage({ home, navigate }: { home: Home | null; navigate: (section: Section) => void }) {
+export function AssistantPage() {
   const { t } = useLanguage();
   return (
     <>
       <div className="page-title-row">
         <div className="page-title">
           <span className="page-icon tone-gray"><Icon name="bot" /></span>
-          <div><h1>{t("Trợ lý")}</h1><p>{t("Tóm tắt nhanh công việc trong ngày")}</p></div>
+          <div><h1>{t("Trợ lý AI")}</h1><p>{t("Hỏi về chức năng hệ thống hoặc nhờ AI hỗ trợ cân nhắc quyết định.")}</p></div>
         </div>
-        <span className="badge">{t("Bản thử")}</span>
+        <span className="badge">{t("Gemini Flash-Lite miễn phí")}</span>
       </div>
-      <Card icon="bot" tone="gray" title={t("Hỏi về công việc của bạn")}>
-        <Assistant home={home} navigate={navigate} />
+      <Card icon="bot" tone="gray" title={t("Hỏi về hệ thống và quyết định")}>
+        <Assistant />
       </Card>
     </>
   );

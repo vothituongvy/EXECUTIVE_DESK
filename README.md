@@ -63,6 +63,14 @@ MongoDB development lắng nghe trên máy local ở cổng `27017`, không bậ
 
 Mở PowerShell thứ hai:
 
+Để bật Trợ lý AI (tùy chọn), tạo API key miễn phí tại [Google AI Studio](https://aistudio.google.com/api-keys), rồi đặt trong cửa sổ này trước khi chạy API:
+
+```powershell
+$env:Gemini__ApiKey = "API_KEY_CUA_BAN"
+# Tùy chọn; mặc định gemini-3.5-flash-lite
+$env:Gemini__Model = "gemini-3.5-flash-lite"
+```
+
 ```powershell
 Set-Location D:\EXECUTIVE_DESK
 $env:ASPNETCORE_ENVIRONMENT = "Development"
@@ -75,6 +83,8 @@ dotnet run --project backend\ExecutiveDesk.Api.csproj --urls http://localhost:50
 ```
 
 Khi API kết nối MongoDB thành công, dữ liệu demo được seed tự động. Kiểm tra API tại `http://localhost:5000/health`.
+
+Trợ lý chỉ gửi câu hỏi và lịch sử chat tới Gemini; không tự đọc/gửi dữ liệu công việc, lịch họp hoặc tài liệu trong MongoDB. Google ghi rõ nội dung gửi bằng gói miễn phí có thể được dùng để cải thiện sản phẩm; tránh nhập thông tin nội bộ/nhạy cảm. Hạn mức miễn phí tùy chính sách hiện hành của Google. Không commit API key; production phải lưu key trong secret manager.
 
 ### 3. Chạy web
 
@@ -121,6 +131,7 @@ Mọi endpoint dưới `/api/organizations/{organizationId}` yêu cầu JWT củ
 - Làm việc: `GET /home`; `GET|POST /tasks`, `PATCH|DELETE /tasks/{id}`; `GET|POST /meetings`, `PATCH /meetings/{id}`, `POST /meetings/{id}/respond|cancel`; `GET|POST /approvals`, `POST /approvals/{id}/decision|resubmit|withdraw`; `GET /directory`.
 - Dự án & tài liệu: `GET|POST /projects`, `PATCH /projects/{id}`; checklist công việc tại `/tasks/{id}/checklist`; `GET|POST /documents`, `GET /documents/{id}/download`, `DELETE /documents/{id}`.
 - Báo cáo: `GET /reports` nhận bộ lọc `from`, `to`, `department`. Web xuất CSV có thể mở bằng Excel và dùng chức năng in của trình duyệt để lưu PDF. Tệp tài liệu lưu trong MongoDB, tối đa 8 MB mỗi tệp.
+- Trợ lý AI: `POST /assistant/chat` (cần quyền `ai.view`) giải đáp chức năng Executive Desk và hỗ trợ cân nhắc quyết định chung bằng Gemini Flash-Lite. Chỉ gửi câu hỏi/lịch sử hội thoại; không gửi tự động dữ liệu tổ chức. Cần cấu hình `Gemini__ApiKey` trên backend.
 - Ủy quyền: `GET|POST /delegations`, `GET /delegations/options`, `DELETE /delegations/{id}` (thu hồi).
 - Quản trị: `GET /overview`; `GET /members`, `PATCH /members/{userId}`, `PUT /members/{userId}/roles`; `GET|POST /invitations`, `DELETE /invitations/{id}`; `GET|POST /roles`, `PUT|DELETE /roles/{id}`, `GET /permission-catalog`; `GET /audit-logs`.
 - SignalR hub `/hubs/organization`: chỉ gửi tới đúng người liên quan – `task.assigned`, `task.updated`, `meeting.invited`, `meeting.updated`, `meeting.cancelled`, `approval.requested`, `approval.decided`, `delegation.created`, `permissions.changed`.

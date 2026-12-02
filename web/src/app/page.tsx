@@ -201,12 +201,12 @@ function Workspace({ session, onSession, onSignOut }: { session: Session; onSess
     ? [{ id: "meetings", label: t("Lịch họp"), icon: "calendar" }]
     : [
         { id: "home", label: t("Tổng quan"), icon: "grid" },
-        { id: "assistant", label: t("Trợ lý"), icon: "bot" },
         { id: "tasks", label: t("Công việc"), icon: "tasks", badge: counts?.overdueTasks, badgeTone: "red" },
         { id: "meetings", label: t("Lịch họp"), icon: "calendar", badge: counts?.meetingsToday },
         { id: "approvals", label: t("Phê duyệt"), icon: "approval", badge: counts?.approvalsWaiting, badgeTone: "amber" },
         { id: "delegations", label: t("Ủy quyền"), icon: "delegation" },
       ];
+  if (!isGuest && can(p, "ai.view")) work.push({ id: "assistant", label: t("Trợ lý"), icon: "bot" });
   if (!isGuest && can(p, "tasks.view")) work.push({ id: "projects", label: t("Dự án"), icon: "grid" });
   if (can(p, "documents.view")) work.push({ id: "documents", label: t("Tài liệu"), icon: "book" });
   if (!isGuest && can(p, "reports.view")) work.push({ id: "reports", label: t("Báo cáo"), icon: "activity" });
@@ -256,7 +256,7 @@ function Workspace({ session, onSession, onSignOut }: { session: Session; onSess
           <main className="main">
             <div className="canvas" aria-label={t(sectionTitles[current])}>
               {current === "home" && <HomePage navigate={navigate} activity={activity} />}
-              {current === "assistant" && <AssistantPage home={home} navigate={navigate} />}
+              {current === "assistant" && <AssistantPage />}
               {current === "tasks" && <TasksPage key={`t${openNew}`} openNew={openNew} />}
               {current === "projects" && <ProjectsPage />}
               {current === "documents" && <DocumentsPage />}

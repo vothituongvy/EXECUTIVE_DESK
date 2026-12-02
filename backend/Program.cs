@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using System.Text;
 using System.Threading.RateLimiting;
 using ExecutiveDesk.Api;
@@ -41,6 +42,7 @@ builder.Services.AddSingleton<PasswordHasher<DeskUser>>();
 builder.Services.AddSingleton<AccessControl>();
 builder.Services.AddSingleton<AuditWriter>();
 builder.Services.AddSingleton<Notifier>();
+builder.Services.AddHttpClient("Gemini", client => client.Timeout = TimeSpan.FromSeconds(45));
 
 var redisConnection = builder.Configuration["Redis:ConnectionString"];
 var signalR = builder.Services.AddSignalR();
@@ -97,6 +99,13 @@ builder.Services.AddRateLimiter(options =>
         RateLimitPartition.GetFixedWindowLimiter(
             httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
             _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    options.AddPolicy("assistant", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier)
+                ?? httpContext.User.FindFirst("sub")?.Value
+                ?? httpContext.Connection.RemoteIpAddress?.ToString()
+                ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = 8, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
 });
 builder.Services.AddOpenApi();
 
@@ -104,8 +113,8 @@ var app = builder.Build();
 if (app.Environment.IsDevelopment()) app.MapOpenApi();
 
 app.UseCors();
-app.UseRateLimiter();
 app.UseAuthentication();
+app.UseRateLimiter();
 app.UseAuthorization();
 
 var db = app.Services.GetRequiredService<DeskDb>();
@@ -127,5 +136,6 @@ app.MapWorkEndpoints();
 app.MapProjectEndpoints();
 app.MapDocumentEndpoints();
 app.MapReportEndpoints();
+app.MapAssistantEndpoints();
 app.MapHub<OrganizationHub>("/hubs/organization").RequireAuthorization();
 app.Run();

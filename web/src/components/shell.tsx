@@ -15,7 +15,7 @@ import type { Section } from "./home";
 import { Icon, IconName } from "./icons";
 import { MeetingDetailModal } from "./meetings";
 import { TaskDetailModal } from "./tasks";
-import { Avatar } from "./ui";
+import { Avatar, ErrorBox } from "./ui";
 import { useLanguage } from "@/lib/i18n";
 
 export const APP_VERSION = "1.0.0";
@@ -326,83 +326,80 @@ export function RecentActivity({ home, activity, navigate }: { home: Home | null
   );
 }
 
-// ── Trợ lý: trả lời nhanh từ dữ liệu của chính người dùng (chưa kết nối mô hình AI) ──
+// ── Trợ lý AI: chỉ gửi câu hỏi và lịch sử chat, không gửi dữ liệu ứng dụng ──
 
-type ChatLine = { from: "me" | "bot"; text: string; go?: Section };
+type ChatLine = { from: "me" | "bot"; text: string };
 
-function answer(question: string, home: Home | null, name: string, language: "vi" | "en"): ChatLine {
-  const tr = (vi: string, en: string) => language === "en" ? en : vi;
-  if (!home) return { from: "bot", text: tr("Tài khoản khách chỉ xem được lịch họp được mời. Hãy mở mục Lịch họp.", "Guest accounts can only view meetings they are invited to. Open Meetings."), go: "meetings" };
-  const q = question.toLowerCase();
-  const c = home.counts;
-  if (/quá hạn|trễ|overdue|late/.test(q)) {
-    const late = home.myTasks.filter((t) => t.overdue);
-    const lateFollow = home.followUps.filter((t) => t.overdue);
-    if (!late.length && !lateFollow.length) return { from: "bot", text: tr("Không có việc nào quá hạn. Tốt lắm!", "No overdue tasks. Great job!") };
-    return { from: "bot", go: "tasks", text: [
-      late.length ? tr(`Việc của bạn quá hạn: ${late.map((t) => `“${t.title}”`).join(", ")}.`, `Your overdue tasks: ${late.map((t) => `“${t.title}”`).join(", ")}.`) : "",
-      lateFollow.length ? tr(`Việc đã giao bị trễ: ${lateFollow.map((t) => `“${t.title}” (${t.assigneeName})`).join(", ")} – nên nhắc người thực hiện.`, `Overdue assigned tasks: ${lateFollow.map((t) => `“${t.title}” (${t.assigneeName})`).join(", ")}. Consider following up.`) : "",
-    ].filter(Boolean).join(" ") };
-  }
-  if (/họp|lịch|meeting|calendar/.test(q)) {
-    if (!home.meetings.length) return { from: "bot", text: tr("Hôm nay bạn không có cuộc họp nào.", "You have no meetings today."), go: "meetings" };
-    const meetings = home.meetings.map((m) => `${formatTime(m.startsAt, language)} “${m.title}”${m.location ? tr(` tại ${m.location}`, ` at ${m.location}`) : ""}`).join("; ");
-    return { from: "bot", go: "meetings", text: tr(`Hôm nay có ${home.meetings.length} cuộc họp: ${meetings}.`, `You have ${home.meetings.length} meetings today: ${meetings}.`) };
-  }
-  if (/duyệt|đề xuất|phê|approval|request/.test(q)) {
-    if (!home.approvalsWaiting.length) return { from: "bot", text: home.myRequests.length ? tr(`Không có đề xuất chờ bạn duyệt. Bạn có ${home.myRequests.length} đề xuất đang chờ người khác xử lý.`, `No approvals are waiting for you. You have ${home.myRequests.length} requests pending with others.`) : tr("Không có đề xuất nào chờ bạn duyệt.", "You have no pending approvals."), go: "approvals" };
-    const approvals = home.approvalsWaiting.map((a) => `“${a.title}” ${tr("của", "from")} ${a.requesterName}`).join(", ");
-    return { from: "bot", go: "approvals", text: tr(`Có ${c.approvalsWaiting} đề xuất chờ bạn: ${approvals}.`, `You have ${c.approvalsWaiting} approvals waiting: ${approvals}.`) };
-  }
-  if (/giao|theo dõi|nhắc|assigned|follow/.test(q)) {
-    if (!home.followUps.length) return { from: "bot", text: tr("Bạn chưa giao việc nào đang mở.", "You have no open assigned tasks."), go: "tasks" };
-    const next = `“${home.followUps[0].title}” (${home.followUps[0].assigneeName}, ${relativeDue(home.followUps[0].dueAt, false, language)})`;
-    return { from: "bot", go: "tasks", text: tr(`Bạn đang theo dõi ${c.followUps} việc đã giao, ${c.overdueFollowUps} việc trễ hạn. Gần hạn nhất: ${next}.`, `You are following ${c.followUps} assigned tasks, ${c.overdueFollowUps} overdue. Next due: ${next}.`) };
-  }
-  // Mặc định: tóm tắt ngày.
-  const parts = [
-    tr(`${name}, hôm nay bạn có ${c.openTasks} việc đang mở${c.overdueTasks ? ` (${c.overdueTasks} quá hạn)` : ""}`, `${name}, you have ${c.openTasks} open tasks today${c.overdueTasks ? ` (${c.overdueTasks} overdue)` : ""}`),
-    tr(`${c.meetingsToday} cuộc họp`, `${c.meetingsToday} meetings`),
-    c.approvalsWaiting ? tr(`${c.approvalsWaiting} đề xuất chờ duyệt`, `${c.approvalsWaiting} pending approvals`) : null,
-  ].filter(Boolean);
-  const next = home.myTasks[0];
-  return { from: "bot", text: `${parts.join(", ")}.${next ? tr(` Nên ưu tiên: “${next.title}” – ${relativeDue(next.dueAt, false, language)}.`, ` Priority: “${next.title}” – ${relativeDue(next.dueAt, false, language)}.`) : ""}` };
-}
-
-export function Assistant({ home, navigate }: { home: Home | null; navigate: (section: Section) => void }) {
-  const { me } = useDesk();
+export function Assistant() {
+  const { client, me } = useDesk();
   const { language, t } = useLanguage();
-  const firstName = me.name;
-  const initialLine: ChatLine = { from: "bot", text: language === "en" ? `Hello ${firstName}! I can summarize your workday and list overdue tasks, meetings, or pending approvals.` : `Xin chào ${firstName}! Tôi có thể tóm tắt ngày làm việc, liệt kê việc quá hạn, lịch họp hoặc đề xuất chờ duyệt.` };
+  const initialLine: ChatLine = {
+    from: "bot",
+    text: language === "en"
+      ? `Hello ${me.name}! Ask me about Executive Desk features or get help weighing a general decision. I don't have access to your organization's live records.`
+      : `Xin chào ${me.name}! Bạn có thể hỏi về chức năng Executive Desk hoặc nhờ phân tích một quyết định chung. Tôi không truy cập dữ liệu công việc thực tế của tổ chức.`,
+  };
   const [lines, setLines] = useState<ChatLine[]>([]);
   const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
   const list = useRef<HTMLDivElement>(null);
 
-  const ask = (question: string) => {
-    if (!question.trim()) return;
-    setLines((l): ChatLine[] => [...(l.length ? l : [initialLine]), { from: "me" as const, text: question }, answer(question, home, firstName, language)].slice(-12));
+  useEffect(() => {
+    list.current?.scrollTo({ top: list.current.scrollHeight, behavior: "smooth" });
+  }, [lines, busy]);
+
+  const ask = async (question: string) => {
+    const trimmed = question.trim();
+    if (!trimmed || busy) return;
+    const history = lines.length > 0 && lines[lines.length - 1].from === "me" ? lines.slice(0, -1) : lines;
+    const messages = [
+      ...history.map((line) => ({
+        role: line.from === "me" ? "user" : "assistant",
+        content: line.text.slice(0, 2000),
+      })),
+      { role: "user", content: trimmed },
+    ].slice(-6);
+    setLines((current) => [...current, { from: "me" as const, text: trimmed }].slice(-12));
     setText("");
-    setTimeout(() => list.current?.scrollTo({ top: list.current.scrollHeight, behavior: "smooth" }), 0);
+    setError("");
+    setBusy(true);
+    try {
+      const result = await client.post<{ answer: string }>("/assistant/chat", { language, messages });
+      setLines((current) => [...current, { from: "bot" as const, text: result.answer }].slice(-12));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t("Không thể kết nối trợ lý AI."));
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
     <div className="assistant">
-      <div className="chat" ref={list}>
+      <div className="chat" ref={list} aria-live="polite">
         {(lines.length ? lines : [initialLine]).map((line, i) => (
           <div key={i} className={`bubble ${line.from}`}>
             {line.text}
-            {line.go && <button className="link" onClick={() => navigate(line.go!)}>Mở trang <Icon name="arrowRight" size={12} /></button>}
           </div>
         ))}
+        {busy && <div className="bubble bot">{t("Đang suy nghĩ…")}</div>}
       </div>
+      {error && <ErrorBox message={error} />}
       <div className="chips">
-        {["Tóm tắt hôm nay", "Việc quá hạn", "Lịch họp hôm nay", "Đề xuất chờ duyệt"].map((s) => <button key={s} onClick={() => ask(t(s))}>{t(s)}</button>)}
+        {[
+          "Giải thích chức năng dự án và Kanban",
+          "Cách xuất báo cáo ra Excel hoặc PDF?",
+          "Giúp tôi cân nhắc ưu nhược điểm của một quyết định",
+          "Phân quyền cho thành viên như thế nào?",
+        ].map((suggestion) => (
+          <button key={suggestion} disabled={busy} onClick={() => void ask(t(suggestion))}>{t(suggestion)}</button>
+        ))}
       </div>
-      <form className="chat-input" onSubmit={(e) => { e.preventDefault(); ask(text); }}>
-        <input value={text} onChange={(e) => setText(e.target.value)} placeholder={t("Hỏi về việc, lịch, đề xuất…")} aria-label={t("Câu hỏi cho trợ lý")} />
-        <button className="icon-btn" aria-label={t("Gửi")}><Icon name="send" size={16} /></button>
+      <form className="chat-input" onSubmit={(event) => { event.preventDefault(); void ask(text); }}>
+        <input value={text} onChange={(event) => setText(event.target.value)} placeholder={t("Hỏi về chức năng hoặc quyết định…")} aria-label={t("Câu hỏi cho trợ lý")} disabled={busy} maxLength={2000} />
+        <button className="icon-btn" aria-label={t("Gửi")} disabled={busy || !text.trim()}><Icon name="send" size={16} /></button>
       </form>
-      <p className="panel-note">{t("Trợ lý trả lời từ dữ liệu bạn được phép xem; chưa kết nối mô hình AI.")}</p>
+      <p className="panel-note">{t("Câu hỏi được gửi tới Gemini miễn phí; nội dung có thể được dùng để cải thiện dịch vụ. Không nhập dữ liệu công ty hoặc thông tin nhạy cảm.")}</p>
     </div>
   );
 }
