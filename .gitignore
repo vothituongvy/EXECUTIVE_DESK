@@ -1,0 +1,30 @@
+# Node / Next.js
+node_modules/
+.next/
+out/
+
+# Expo
+.expo/
+dist/
+
+# .NET
+**/bin/
+**/obj/
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+**/appsettings.Local.json
+
+# Excluded from the user's Git repository by request
+backend.Tests/
+
+# Local design tooling repository, not application source
+ui-ux-pro-max-skill/
+
+# Local AI editor configuration
+**/.claude/
+
+# Khóa JWT local do run.ps1 tạo
+.env.local-jwt

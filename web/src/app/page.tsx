@@ -1,0 +1,253 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AuditPage, MembersPage, OverviewPage, RolesPage } from "@/components/admin";
+import { ApprovalsPage } from "@/components/approvals";
+import { DelegationsPage } from "@/components/delegations";
+import { DeskProvider, Toast } from "@/components/desk-context";
+import { AssistantPage, HomePage, Section } from "@/components/home";
+import { IconName } from "@/components/icons";
+import { LoginScreen } from "@/components/login";
+import { MeetingsPage } from "@/components/meetings";
+import { TasksPage } from "@/components/tasks";
+import { GuidePage } from "@/components/guides";
+import { SettingsPage } from "@/components/settings";
+import { Activity, Footer, Header, NavItem, QuickAction, Sidebar } from "@/components/shell";
+import { ErrorBox, Loading } from "@/components/ui";
+import { ApiError, apiUrl, createClient, Home, loadSession, Me, Person, saveSession, Session } from "@/lib/api";
+import { LanguageProvider, useLanguage } from "@/lib/i18n";
+import { can } from "@/lib/permissions";
+import { connectHub } from "@/lib/realtime";
+
+
+export default function Page() {
+  return <LanguageProvider><SessionApp /></LanguageProvider>;
+}
+
+function SessionApp() {
+  const [session, setSession] = useState<Session | null>(null);
+  const [ready, setReady] = useState(false);
+  const [invite, setInvite] = useState<string | null>(null);
+
+  useEffect(() => {
+    // Đọc phiên và mã mời sau khi mount để tránh lệch HTML giữa server và client.
+    const timer = setTimeout(() => {
+      setSession(loadSession());
+      setInvite(new URLSearchParams(window.location.search).get("invite"));
+      setReady(true);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, []);
+
+  const signIn = useCallback((next: Session) => {
+    saveSession(next);
+    setSession(next);
+    if (window.location.search.includes("invite=")) window.history.replaceState(null, "", "/");
+    setInvite(null);
+  }, []);
+  const signOut = useCallback(() => {
+    saveSession(null);
+    setSession(null);
+  }, []);
+
+  if (!ready) return null;
+  if (!session || invite) return <LoginScreen onSignedIn={signIn} inviteToken={invite} />;
+  return <Workspace key={`${session.organizationId}:${session.accessToken.slice(-12)}`} session={session} onSession={signIn} onSignOut={signOut} />;
+}
+
+const sectionTitles: Record<Section, string> = {
+  home: "Tổng quan",
+  assistant: "Trợ lý",
+  tasks: "Công việc",
+  meetings: "Lịch họp",
+  approvals: "Phê duyệt",
+  delegations: "Ủy quyền",
+  overview: "Tổng quan tổ chức",
+  members: "Thành viên",
+  roles: "Vai trò & quyền",
+  audit: "Nhật ký hoạt động",
+  settings: "Cài đặt",
+  help: "Hướng dẫn sử dụng",
+};
+
+function Workspace({ session, onSession, onSignOut }: { session: Session; onSession: (s: Session) => void; onSignOut: () => void }) {
+  const { t } = useLanguage();
+  const client = useMemo(() => createClient(session.accessToken, session.organizationId), [session]);
+  const [me, setMe] = useState<Me | null>(null);
+  const [people, setPeople] = useState<Person[]>([]);
+  const [home, setHome] = useState<Home | null>(null);
+  const [error, setError] = useState("");
+  const [tick, setTick] = useState(0);
+  const [section, setSection] = useState<Section>("home");
+  const [openNew, setOpenNew] = useState(false);
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const [activity, setActivity] = useState<Activity[]>([]);
+  const [unread, setUnread] = useState(0);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const counter = useRef(0);
+
+  const toast = useCallback((text: string, tone: Toast["tone"] = "info") => {
+    const id = ++counter.current;
+    setToasts((list) => [...list.slice(-3), { id, text, tone }]);
+    setTimeout(() => setToasts((list) => list.filter((t) => t.id !== id)), 5000);
+  }, []);
+  const refresh = useCallback(() => setTick((t) => t + 1), []);
+  // Hồ sơ + danh bạ. Tải lại khi quyền thay đổi.
+  const [profileVersion, setProfileVersion] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    Promise.all([client.get<Me>("/api/me"), client.get<Person[]>("/directory").catch(() => [] as Person[])])
+      .then(([profile, directory]) => {
+        if (!alive) return;
+        setMe(profile);
+        setPeople(directory);
+        setError("");
+      })
+      .catch((cause: unknown) => {
+        if (!alive) return;
+        if (cause instanceof ApiError && cause.status === 401) onSignOut();
+        else setError(cause instanceof Error ? cause.message : t("Không tải được hồ sơ."));
+      });
+    return () => {
+      alive = false;
+    };
+  }, [client, profileVersion, onSignOut, t]);
+
+  // Dữ liệu hôm nay: dùng cho số đếm trên menu và trang trợ lý.
+  const isGuest = me?.kind === "guest";
+  const hasProfile = me !== null;
+  useEffect(() => {
+    if (!hasProfile || isGuest) return;
+    let alive = true;
+    const start = new Date();
+    start.setHours(0, 0, 0, 0);
+    const end = new Date(start.getTime() + 86_400_000);
+    client.get<Home>(`/home?from=${start.toISOString()}&to=${end.toISOString()}`)
+      .then((data) => alive && setHome(data))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [client, hasProfile, isGuest, tick]);
+
+  // Realtime: thông báo đúng người, lưu vào chuông thông báo, tự tải lại dữ liệu.
+  useEffect(() => {
+    const messages: Record<string, (p: Record<string, unknown>) => [string, IconName, Section]> = {
+      "task.assigned": (p) => [`${t("Bạn được giao việc:")} ${p.title}`, "tasks", "tasks"],
+      "task.updated": (p) => [`${t("Công việc")} “${p.title}” ${t("vừa được cập nhật")}`, "tasks", "tasks"],
+      "meeting.invited": (p) => [`${p.organizer} ${t("mời bạn họp:")} ${p.title}`, "calendar", "meetings"],
+      "meeting.updated": (p) => [`${t("Cuộc họp")} “${p.title}” ${t("đổi thời gian")}`, "calendar", "meetings"],
+      "meeting.cancelled": (p) => [`${t("Cuộc họp")} “${p.title}” ${t("đã bị hủy")}`, "calendar", "meetings"],
+      "approval.requested": (p) => [`${t("Đề xuất mới chờ duyệt:")} ${p.title}`, "approval", "approvals"],
+      "approval.decided": (p) => [`${t("Đề xuất")} “${p.title}” ${t("đã được xử lý")}`, "approval", "approvals"],
+      "delegation.created": () => [t("Bạn vừa được ủy quyền mới"), "delegation", "delegations"],
+    };
+    return connectHub(apiUrl, session.accessToken, (name, payload) => {
+      if (name === "permissions.changed" || name === "delegation.created") setProfileVersion((v) => v + 1);
+      const info = messages[name]?.((payload ?? {}) as Record<string, unknown>);
+      if (info) {
+        const [text, icon, target] = info;
+        toast(text, "info");
+        setActivity((list) => [{ id: ++counter.current, text, icon, at: new Date(), section: target }, ...list].slice(0, 20));
+        setUnread((n) => n + 1);
+      }
+      refresh();
+    });
+  }, [session.accessToken, toast, refresh, t]);
+
+  const switchOrganization = async (organizationId: string) => {
+    try {
+      onSession(await client.post<Session>("/api/auth/switch-organization", { organizationId }));
+    } catch (cause) {
+      toast(cause instanceof Error ? cause.message : "Không chuyển được tổ chức.", "error");
+    }
+  };
+
+  if (error) return <main className="center-screen"><ErrorBox message={error} onRetry={() => setProfileVersion((v) => v + 1)} /><button className="btn" onClick={onSignOut}>{t("Đăng xuất")}</button></main>;
+  if (!me) return <main className="center-screen"><Loading text={t("Đang mở không gian làm việc…")} /></main>;
+
+  const p = me.permissions;
+  const counts = home?.counts;
+  const work: NavItem[] = isGuest
+    ? [{ id: "meetings", label: t("Lịch họp"), icon: "calendar" }]
+    : [
+        { id: "home", label: t("Tổng quan"), icon: "grid" },
+        { id: "assistant", label: t("Trợ lý"), icon: "bot" },
+        { id: "tasks", label: t("Công việc"), icon: "tasks", badge: counts?.overdueTasks, badgeTone: "red" },
+        { id: "meetings", label: t("Lịch họp"), icon: "calendar", badge: counts?.meetingsToday },
+        { id: "approvals", label: t("Phê duyệt"), icon: "approval", badge: counts?.approvalsWaiting, badgeTone: "amber" },
+        { id: "delegations", label: t("Ủy quyền"), icon: "delegation" },
+      ];
+  const admin: NavItem[] = [];
+  if (can(p, "members.view", "department")) {
+    admin.push({ id: "overview", label: t("Tổng quan tổ chức"), icon: "grid" }, { id: "members", label: t("Thành viên"), icon: "users" });
+  }
+  if (can(p, "roles.view", "organization")) admin.push({ id: "roles", label: t("Vai trò & quyền"), icon: "shield" });
+  if (can(p, "audit.view", "organization")) admin.push({ id: "audit", label: t("Nhật ký"), icon: "audit" });
+
+  const allowed = [...work, ...admin, { id: "settings" as const, label: t("Cài đặt"), icon: "key" as const }];
+  const current = section === "help" || allowed.some((item) => item.id === section) ? section : allowed[0]?.id ?? "home";
+  const navigate = (next: Section, create = false) => {
+    setSection(next);
+    setOpenNew(create);
+    setSidebarOpen(false);
+    window.scrollTo({ top: 0 });
+  };
+
+  const quickCreate: QuickAction[] = [];
+  if (!isGuest && can(p, "tasks.create")) quickCreate.push({ label: t("Việc mới"), icon: "tasks", target: "tasks" });
+  if (can(p, "meetings.create")) quickCreate.push({ label: t("Đặt lịch họp"), icon: "calendar", target: "meetings" });
+  if (!isGuest && can(p, "approvals.create")) quickCreate.push({ label: t("Gửi đề xuất"), icon: "send", target: "approvals" });
+
+  return (
+    <DeskProvider value={{ client, me, people, tick, refresh, toast }}>
+      <div className="app-shell">
+        {/* 2. Sidebar (logo + điều hướng) */}
+        <Sidebar work={work} admin={admin} current={current} navigate={navigate} open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
+
+        <div className="main-column">
+          {/* 1. Header (tìm kiếm, tạo mới, thông báo, trợ giúp, tài khoản) */}
+          <Header
+            session={session}
+            quickCreate={quickCreate}
+            activity={activity}
+            unread={unread}
+            onReadAll={() => setUnread(0)}
+            navigate={navigate}
+            onSwitchOrg={switchOrganization}
+            onSignOut={onSignOut}
+            onToggleSidebar={() => setSidebarOpen((v) => !v)}
+            pages={allowed}
+          />
+
+          {/* 3. Nội dung chính, đặt trong khung trắng lớn */}
+          <main className="main">
+            <div className="canvas" aria-label={t(sectionTitles[current])}>
+              {current === "home" && <HomePage navigate={navigate} activity={activity} />}
+              {current === "assistant" && <AssistantPage home={home} navigate={navigate} />}
+              {current === "tasks" && <TasksPage key={`t${openNew}`} openNew={openNew} />}
+              {current === "meetings" && <MeetingsPage key={`m${openNew}`} openNew={openNew} />}
+              {current === "approvals" && <ApprovalsPage key={`a${openNew}`} openNew={openNew} />}
+              {current === "delegations" && <DelegationsPage />}
+              {current === "overview" && <OverviewPage navigate={navigate} />}
+              {current === "members" && <MembersPage />}
+              {current === "roles" && <RolesPage />}
+              {current === "audit" && <AuditPage />}
+              {current === "settings" && <SettingsPage />}
+              {current === "help" && <GuidePage pages={allowed} navigate={navigate} />}
+            </div>
+          </main>
+
+          {/* 5. Footer */}
+          <Footer navigate={navigate} />
+        </div>
+
+        <div className="toasts" aria-live="polite">
+          {toasts.map((t) => (
+            <div key={t.id} className={`toast ${t.tone}`}>{t.text}</div>
+          ))}
+        </div>
+      </div>
+    </DeskProvider>
+  );
+}

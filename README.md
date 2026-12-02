@@ -1,0 +1,142 @@
+# Executive Desk
+
+Nền tảng điều hành đa tổ chức: việc hôm nay, công việc, lịch họp, phê duyệt, ủy quyền tạm thời, cùng phần quản trị thành viên – vai trò – nhật ký.
+
+| Thành phần | Công nghệ | Thư mục |
+|---|---|---|
+| Backend | C# – ASP.NET Core Web API (.NET 10), JWT, SignalR | `backend/` |
+| Web | Next.js + TypeScript | `web/` |
+| Mobile | React Native (Expo) + TypeScript, Android & iOS | `mobile/` |
+| Database | MongoDB | `docker-compose.yml` |
+| Realtime / cache | Redis (cache quyền + SignalR backplane), SignalR | `docker-compose.yml` |
+
+Logic phân quyền và những điểm đã điều chỉnh so với thiết kế ban đầu: xem [`docs/PHAN_QUYEN.md`](docs/PHAN_QUYEN.md).
+
+## Chạy nhanh (một lệnh)
+
+```powershell
+Set-Location D:\EXECUTIVE_DESK
+.\run.ps1            # API + Web
+.\run.ps1 -Mobile    # thêm app mobile (Expo)
+```
+
+Script tự bật MongoDB/Redis (service hoặc Docker), build API, mở API và web trong cửa sổ riêng rồi mở trình duyệt. Nếu PowerShell chặn script: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
+
+## Chạy demo trên Windows (từng bước)
+
+Yêu cầu .NET 10 SDK, Node.js và MongoDB đang chạy. Docker Desktop chỉ cần nếu chưa có MongoDB cài trực tiếp.
+
+Tài khoản demo Development: mọi tài khoản dùng mật khẩu `DemoDesk2026!`. Màn hình đăng nhập (web và mobile) hiện danh sách để chọn nhanh theo vai trò:
+
+| Email | Vai trò | Thử gì |
+|---|---|---|
+| `demo@executivedesk.local` | Organization Owner | Quản trị thành viên, vai trò. Không thấy dữ liệu nghiệp vụ. |
+| `minh.tran@example.test` | CEO | Việc đã giao, duyệt đề xuất, ủy quyền. |
+| `mai.pham@example.test` | Executive Assistant (hỗ trợ CEO) | Tạo việc thay CEO, xem lịch CEO. |
+| `bao.nguyen@example.test` | Secretary | Đặt lịch họp toàn tổ chức. |
+| `hoa.ly@example.test` | Deputy Director | Đang được CEO ủy quyền duyệt thay. |
+| `linh.vo@example.test` | Department Manager | Duyệt đề xuất trong phòng Kinh doanh. |
+| `khanh.do@example.test` | Employee | Nhận việc, gửi đề xuất. |
+| `thao.bui@example.test` | Department Admin + Specialist | Một người, hai vai trò. |
+| `tuan.pham@example.test` | Organization Auditor | Chỉ đọc nhật ký. |
+| `lan.partner@example.test` | Guest | Chỉ thấy cuộc họp được mời. |
+
+Tài khoản và dữ liệu mẫu (việc, lịch họp, đề xuất, ủy quyền) được tạo tự động khi API chạy ở `Development`. Database tạo từ bản cũ sẽ được nâng cấp vai trò tự động khi khởi động. Không dùng các tài khoản này trong production.
+
+### 1. Kiểm tra MongoDB
+
+Máy phát triển này đã có Windows service `MongoDB` chạy trên cổng `27017`; kiểm tra bằng:
+
+```powershell
+Get-Service MongoDB
+```
+
+Nếu trạng thái là `Running`, chuyển sang bước 2. Nếu chưa cài MongoDB nhưng có Docker Desktop, từ thư mục gốc `D:\EXECUTIVE_DESK` chạy:
+
+```powershell
+docker compose up -d mongodb
+```
+
+MongoDB development lắng nghe trên máy local ở cổng `27017`, không bật xác thực; không dùng cấu hình này cho production.
+
+### 2. Chạy API
+
+Mở PowerShell thứ hai:
+
+```powershell
+Set-Location D:\EXECUTIVE_DESK
+$env:ASPNETCORE_ENVIRONMENT = "Development"
+$rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+$jwtBytes = New-Object byte[] 48
+$rng.GetBytes($jwtBytes)
+$rng.Dispose()
+$env:Jwt__SigningKey = [Convert]::ToBase64String($jwtBytes)
+dotnet run --project backend\ExecutiveDesk.Api.csproj --urls http://localhost:5000
+```
+
+Khi API kết nối MongoDB thành công, dữ liệu demo được seed tự động. Kiểm tra API tại `http://localhost:5000/health`.
+
+### 3. Chạy web
+
+Mở PowerShell thứ ba:
+
+```powershell
+Set-Location D:\EXECUTIVE_DESK\web
+$env:NEXT_PUBLIC_API_URL = "http://localhost:5000"
+npm run dev
+```
+
+Mở `http://localhost:3000`, sau đó đăng nhập bằng tài khoản demo ở trên.
+
+Để dừng API và web, nhấn `Ctrl+C` trong từng cửa sổ PowerShell. Dữ liệu demo vẫn nằm trong MongoDB để dùng ở lần chạy sau.
+
+### 4. Chạy mobile (tùy chọn)
+
+Mở PowerShell thứ tư:
+
+```powershell
+Set-Location D:\EXECUTIVE_DESK\mobile
+$env:EXPO_PUBLIC_API_URL = "http://10.0.2.2:5000"
+npm start
+```
+
+`10.0.2.2` dành cho Android Emulator. Với thiết bị thật, đặt URL thành địa chỉ LAN của máy phát triển và chạy API bằng `--urls http://0.0.0.0:5000`; chỉ mở cổng này trong mạng tin cậy. iOS Simulator thường dùng `http://localhost:5000`.
+
+Redis là tùy chọn. Khi đặt `Redis__ConnectionString`, API dùng Redis để cache quyền (dùng chung giữa nhiều instance) và làm backplane cho SignalR; nếu không, dùng bộ nhớ trong tiến trình. Để chạy Redis cục bộ:
+
+```powershell
+docker compose up -d redis
+$env:Redis__ConnectionString = "localhost:6379"
+```
+
+## Không dùng tài khoản demo
+
+Tắt demo seeding bằng `$env:Demo__Enabled = "false"` trước khi chạy API. Nếu cần tạo chủ sở hữu qua `POST /api/auth/bootstrap`, dùng MongoDB database mới chưa có tài khoản, đồng thời đặt `$env:Bootstrap__Token` thành một token ngẫu nhiên. Bootstrap chỉ hoạt động khi database chưa có user nào.
+
+## API chính
+
+Mọi endpoint dưới `/api/organizations/{organizationId}` yêu cầu JWT của đúng tổ chức đó và kiểm tra quyền + phạm vi ở backend.
+
+- Xác thực: `POST /api/auth/login` (không cần mã tổ chức), `POST /api/auth/change-password`, `POST /api/auth/switch-organization`, `POST /api/auth/invitations/accept`, `POST /api/auth/bootstrap`, `GET /api/me`, `GET /api/organizations`, `GET /api/demo/accounts` (chỉ Development).
+- Làm việc: `GET /home`; `GET|POST /tasks`, `PATCH|DELETE /tasks/{id}`; `GET|POST /meetings`, `PATCH /meetings/{id}`, `POST /meetings/{id}/respond|cancel`; `GET|POST /approvals`, `POST /approvals/{id}/decision|resubmit|withdraw`; `GET /directory`.
+- Ủy quyền: `GET|POST /delegations`, `GET /delegations/options`, `DELETE /delegations/{id}` (thu hồi).
+- Quản trị: `GET /overview`; `GET /members`, `PATCH /members/{userId}`, `PUT /members/{userId}/roles`; `GET|POST /invitations`, `DELETE /invitations/{id}`; `GET|POST /roles`, `PUT|DELETE /roles/{id}`, `GET /permission-catalog`; `GET /audit-logs`.
+- SignalR hub `/hubs/organization`: chỉ gửi tới đúng người liên quan – `task.assigned`, `task.updated`, `meeting.invited`, `meeting.updated`, `meeting.cancelled`, `approval.requested`, `approval.decided`, `delegation.created`, `permissions.changed`.
+
+Quyền dạng `[!]module.action[:scope]`; scope gồm `own`, `assigned`, `department`, `organization`.
+
+## Kiểm tra
+
+```powershell
+dotnet test backend.Tests\ExecutiveDesk.Api.Tests.csproj
+Set-Location web; npm run lint; npm run build
+Set-Location ..\mobile; npx tsc --noEmit
+```
+
+Đường dẫn lời mời dùng `App__WebUrl` (mặc định `http://localhost:3000`). Thời hạn token: `Jwt__LifetimeHours` (mặc định 8).
+
+Thư mục `backend.Tests` được giữ local và thêm vào `.gitignore` theo yêu cầu, nên không được đưa vào commit/push. Có thể chạy test tại máy bằng lệnh trên.
+
+## Production
+
+Tài khoản demo chỉ được seed khi `ASPNETCORE_ENVIRONMENT=Development`; ứng dụng dừng khởi động nếu bật `Demo__Enabled` ở môi trường khác. Web lưu phiên trong `sessionStorage` (mất khi đóng tab), mobile giữ trong bộ nhớ; production nên chuyển sang cookie HttpOnly + refresh token (web) và `expo-secure-store` (mobile). Production phải cấu hình JWT secret, MongoDB có xác thực/TLS, CORS origin, backup và giới hạn mạng qua secret store. Không dùng MongoDB cấu hình trong `docker-compose.yml` làm dịch vụ production.

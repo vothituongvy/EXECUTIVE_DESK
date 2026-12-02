@@ -1,0 +1,162 @@
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
+using ExecutiveDesk.Api.Security;
+using Microsoft.AspNetCore.SignalR;
+using Microsoft.IdentityModel.Tokens;
+using MongoDB.Driver;
+
+namespace ExecutiveDesk.Api;
+
+/// <summary>Truy cập tập trung các collection MongoDB.</summary>
+public sealed class DeskDb(IMongoDatabase database)
+{
+    public IMongoCollection<DeskUser> Users => database.GetCollection<DeskUser>("users");
+    public IMongoCollection<DeskOrganization> Organizations => database.GetCollection<DeskOrganization>("organizations");
+    public IMongoCollection<DeskMembership> Memberships => database.GetCollection<DeskMembership>("organization_members");
+    public IMongoCollection<DeskRole> Roles => database.GetCollection<DeskRole>("organization_roles");
+    public IMongoCollection<DeskInvitation> Invitations => database.GetCollection<DeskInvitation>("invitations");
+    public IMongoCollection<DeskAuditLog> Audits => database.GetCollection<DeskAuditLog>("audit_logs");
+    public IMongoCollection<DeskDelegation> Delegations => database.GetCollection<DeskDelegation>("delegations");
+    public IMongoCollection<DeskTask> Tasks => database.GetCollection<DeskTask>("tasks");
+    public IMongoCollection<DeskMeeting> Meetings => database.GetCollection<DeskMeeting>("meetings");
+    public IMongoCollection<DeskApproval> Approvals => database.GetCollection<DeskApproval>("approvals");
+
+    public async Task EnsureIndexesAsync()
+    {
+        await Users.Indexes.CreateOneAsync(new CreateIndexModel<DeskUser>(
+            Builders<DeskUser>.IndexKeys.Ascending(x => x.Email), new CreateIndexOptions { Unique = true }));
+        await Memberships.Indexes.CreateOneAsync(new CreateIndexModel<DeskMembership>(
+            Builders<DeskMembership>.IndexKeys.Ascending(x => x.OrganizationId).Ascending(x => x.UserId),
+            new CreateIndexOptions { Unique = true }));
+        await Roles.Indexes.CreateOneAsync(new CreateIndexModel<DeskRole>(
+            Builders<DeskRole>.IndexKeys.Ascending(x => x.OrganizationId).Ascending(x => x.Name),
+            new CreateIndexOptions { Unique = true }));
+        await Invitations.Indexes.CreateOneAsync(new CreateIndexModel<DeskInvitation>(
+            Builders<DeskInvitation>.IndexKeys.Ascending(x => x.TokenHash), new CreateIndexOptions { Unique = true }));
+        await Audits.Indexes.CreateOneAsync(new CreateIndexModel<DeskAuditLog>(
+            Builders<DeskAuditLog>.IndexKeys.Ascending(x => x.OrganizationId).Descending(x => x.CreatedAt)));
+        await Delegations.Indexes.CreateOneAsync(new CreateIndexModel<DeskDelegation>(
+            Builders<DeskDelegation>.IndexKeys.Ascending(x => x.OrganizationId).Ascending(x => x.DelegateUserId)));
+        await Tasks.Indexes.CreateOneAsync(new CreateIndexModel<DeskTask>(
+            Builders<DeskTask>.IndexKeys.Ascending(x => x.OrganizationId).Ascending(x => x.AssigneeId).Ascending(x => x.Status)));
+        await Tasks.Indexes.CreateOneAsync(new CreateIndexModel<DeskTask>(
+            Builders<DeskTask>.IndexKeys.Ascending(x => x.OrganizationId).Ascending(x => x.Department)));
+        await Meetings.Indexes.CreateOneAsync(new CreateIndexModel<DeskMeeting>(
+            Builders<DeskMeeting>.IndexKeys.Ascending(x => x.OrganizationId).Ascending(x => x.StartsAt)));
+        await Approvals.Indexes.CreateOneAsync(new CreateIndexModel<DeskApproval>(
+            Builders<DeskApproval>.IndexKeys.Ascending(x => x.OrganizationId).Ascending(x => x.ApproverId).Ascending(x => x.Status)));
+    }
+
+    /// <summary>Tên hiển thị theo id (dùng để trả dữ liệu có tên thay vì id thô).</summary>
+    public async Task<Dictionary<string, string>> NamesAsync(IEnumerable<string?> userIds)
+    {
+        var ids = userIds.Where(x => !string.IsNullOrEmpty(x)).Select(x => x!).Distinct().ToArray();
+        if (ids.Length == 0) return [];
+        var users = await Users.Find(x => ids.Contains(x.Id)).Project(x => new { x.Id, x.DisplayName }).ToListAsync();
+        return users.ToDictionary(x => x.Id, x => x.DisplayName);
+    }
+
+    public async Task<DeskMembership?> ActiveMemberAsync(string organizationId, string userId) =>
+        await Memberships.Find(x => x.OrganizationId == organizationId && x.UserId == userId && x.Status == MemberStatuses.Active)
+            .FirstOrDefaultAsync();
+}
+
+public sealed class JwtOptions
+{
+    public required SymmetricSecurityKey Key { get; init; }
+    public TimeSpan Lifetime { get; init; } = TimeSpan.FromHours(8);
+}
+
+public static class TokenFactory
+{
+    public const string Issuer = "executive-desk";
+    public const string Audience = "executive-desk-client";
+
+    public static string Create(DeskUser user, string organizationId, JwtOptions options)
+    {
+        var claims = new[]
+        {
+            new Claim(JwtRegisteredClaimNames.Sub, user.Id),
+            new Claim(JwtRegisteredClaimNames.Email, user.Email),
+            new Claim(JwtRegisteredClaimNames.Name, user.DisplayName),
+            new Claim("org", organizationId)
+        };
+        var token = new JwtSecurityToken(
+            issuer: Issuer,
+            audience: Audience,
+            claims: claims,
+            expires: DateTime.UtcNow.Add(options.Lifetime),
+            signingCredentials: new SigningCredentials(options.Key, SecurityAlgorithms.HmacSha256));
+        return new JwtSecurityTokenHandler().WriteToken(token);
+    }
+}
+
+public sealed class AuditWriter(DeskDb db)
+{
+    public Task WriteAsync(string organizationId, string actorId, string action, string targetId, string details = "") =>
+        db.Audits.InsertOneAsync(new DeskAuditLog
+        {
+            OrganizationId = organizationId,
+            ActorId = actorId,
+            Action = action,
+            TargetId = targetId,
+            Details = details.Length > 500 ? details[..500] : details
+        });
+}
+
+public static class Slugs
+{
+    public static string Create(string value)
+    {
+        var slug = string.Concat(value.Trim().ToLowerInvariant().Select(c => char.IsLetterOrDigit(c) ? c : '-'));
+        while (slug.Contains("--", StringComparison.Ordinal)) slug = slug.Replace("--", "-", StringComparison.Ordinal);
+        return slug.Trim('-');
+    }
+}
+
+public static class Tokens
+{
+    public static string NewToken() => Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
+        .Replace('+', '-').Replace('/', '_').TrimEnd('=');
+
+    public static string Hash(string token) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
+}
+
+// ───────────── Realtime (SignalR, Redis backplane khi có cấu hình) ─────────────
+
+public sealed class OrganizationHub(AccessControl access) : Hub
+{
+    public override async Task OnConnectedAsync()
+    {
+        var organizationId = Context.User?.GetOrganizationId();
+        var userId = Context.User?.GetUserId();
+        if (string.IsNullOrEmpty(organizationId) || string.IsNullOrEmpty(userId)
+            || await access.ForUserAsync(userId, organizationId) is null)
+        {
+            Context.Abort();
+            return;
+        }
+        await Groups.AddToGroupAsync(Context.ConnectionId, Notifier.OrgGroup(organizationId));
+        await Groups.AddToGroupAsync(Context.ConnectionId, Notifier.UserGroup(organizationId, userId));
+        await base.OnConnectedAsync();
+    }
+}
+
+/// <summary>Gửi thông báo thời gian thực tới đúng người. Không gửi dữ liệu nghiệp vụ cho cả tổ chức.</summary>
+public sealed class Notifier(IHubContext<OrganizationHub> hub)
+{
+    public static string OrgGroup(string organizationId) => $"org:{organizationId}";
+    public static string UserGroup(string organizationId, string userId) => $"user:{organizationId}:{userId}";
+
+    public Task ToUsersAsync(string organizationId, IEnumerable<string> userIds, string eventName, object payload)
+    {
+        var groups = userIds.Where(x => !string.IsNullOrEmpty(x)).Distinct().Select(id => UserGroup(organizationId, id)).ToArray();
+        return groups.Length == 0 ? Task.CompletedTask : hub.Clients.Groups(groups).SendAsync(eventName, payload);
+    }
+
+    /// <summary>Chỉ dùng cho tín hiệu không chứa dữ liệu nhạy cảm (VD: "quyền đã thay đổi, hãy tải lại").</summary>
+    public Task ToOrganizationAsync(string organizationId, string eventName, object payload) =>
+        hub.Clients.Group(OrgGroup(organizationId)).SendAsync(eventName, payload);
+}
