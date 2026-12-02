@@ -23,14 +23,23 @@ export const APP_VERSION = "1.0.0";
 export type NavItem = { id: Section; label: string; icon: IconName; badge?: number; badgeTone?: "red" | "amber" };
 export type Activity = { id: number; text: string; icon: IconName; at: Date; section?: Section };
 export type QuickAction = { label: string; icon: IconName; target: Section };
+export type NotificationSettings = { tasks: boolean; meetings: boolean; approvals: boolean; delegations: boolean };
+export const notificationOptions: { key: keyof NotificationSettings; label: string }[] = [
+  { key: "tasks", label: "Công việc" },
+  { key: "meetings", label: "Lịch họp" },
+  { key: "approvals", label: "Phê duyệt" },
+  { key: "delegations", label: "Ủy quyền" },
+];
 
 // ═════════════ 1. HEADER ═════════════
 
-export function Header({ session, quickCreate, activity, unread, onReadAll, navigate, onSwitchOrg, onSignOut, onToggleSidebar, pages }: {
+export function Header({ session, quickCreate, activity, unread, notificationSettings, onNotificationSettingsChange, onReadAll, navigate, onSwitchOrg, onSignOut, onToggleSidebar, pages }: {
   session: Session;
   quickCreate: QuickAction[];
   activity: Activity[];
   unread: number;
+  notificationSettings: NotificationSettings;
+  onNotificationSettingsChange: (settings: NotificationSettings) => void;
   onReadAll: () => void;
   navigate: (section: Section, openNew?: boolean) => void;
   onSwitchOrg: (organizationId: string) => void;
@@ -109,12 +118,23 @@ export function Header({ session, quickCreate, activity, unread, onReadAll, navi
             <Icon name="chevronDown" size={14} />
           </button>
           {menu === "user" && (
-            <div className="menu wide right" onClick={(e) => e.stopPropagation()}>
+            <div className="menu wide right account-menu" onClick={(e) => e.stopPropagation()}>
               <div className="menu-profile">
                 <strong>{me.name}</strong><small>{me.email}</small>
                 <small>{t(me.organizationName)}{me.department && ` · ${t(me.department)}`}</small>
                 <div className="pills">{me.roles.map((r) => <span key={r.id} className="pill">{t(r.name)}</span>)}</div>
               </div>
+              <p className="menu-title">{t("Cài đặt thông báo")}</p>
+              <div className="notification-settings">
+                {notificationOptions.map(({ key, label }) => (
+                  <label key={key} className="notification-setting">
+                    <span>{t(label)}</span>
+                    <input type="checkbox" checked={notificationSettings[key]}
+                      onChange={(event) => onNotificationSettingsChange({ ...notificationSettings, [key]: event.target.checked })} />
+                  </label>
+                ))}
+              </div>
+              <button onClick={() => go("settings")}><Icon name="key" />{t("Cài đặt")}</button>
               {session.organizations.length > 1 && (
                 <>
                   <p className="menu-title">{t("Chuyển tổ chức")}</p>
@@ -284,10 +304,6 @@ export function Sidebar({ work, admin, current, navigate, open, onClose }: {
           {admin.length > 0 && <p className="side-label">{t("Quản trị")}</p>}
           {admin.map((item) => <NavButton key={item.id} item={item} active={current === item.id} onClick={() => navigate(item.id)} />)}
         </nav>
-        <div className="side-bottom">
-          <NavButton item={{ id: "settings", label: t("Cài đặt"), icon: "key" }} active={current === "settings"} onClick={() => navigate("settings")} />
-          <NavButton item={{ id: "help", label: t("Hướng dẫn sử dụng"), icon: "book" }} active={current === "help"} onClick={() => navigate("help")} />
-        </div>
       </aside>
     </>
   );
@@ -412,7 +428,7 @@ export function Assistant({ home, navigate }: { home: Home | null; navigate: (se
 
 // ═════════════ FOOTER ═════════════
 
-export function Footer({ navigate }: { navigate: (section: Section) => void }) {
+export function Footer() {
   const { language, t } = useLanguage();
   const [status, setStatus] = useState<"checking" | "ok" | "down">("checking");
   const [year] = useState(() => new Date().getFullYear());
@@ -430,10 +446,7 @@ export function Footer({ navigate }: { navigate: (section: Section) => void }) {
     <footer className="footer">
       <span>© {year} Executive Desk · {language === "en" ? "Version" : "Phiên bản"} {APP_VERSION}</span>
       <span className={`api-status ${status}`}><i />{status === "ok" ? t("Hệ thống hoạt động bình thường") : status === "down" ? t("Mất kết nối máy chủ") : t("Đang kiểm tra…")}</span>
-      <nav className="footer-links" aria-label={t("Liên kết hỗ trợ")}>
-        <button className="link" onClick={() => navigate("help")}><Icon name="book" size={14} /> {t("Hướng dẫn sử dụng")}</button>
-        <span className="hint"><Icon name="help" size={14} /> {t("Hỗ trợ: liên hệ quản trị viên tổ chức")}</span>
-      </nav>
+      <span className="hint"><Icon name="help" size={14} /> {t("Hỗ trợ: liên hệ quản trị viên tổ chức")}</span>
     </footer>
   );
 }

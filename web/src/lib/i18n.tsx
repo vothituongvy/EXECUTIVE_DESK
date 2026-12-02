@@ -19,6 +19,7 @@ const translations: Record<string, string> = {
   "Nhật ký hoạt động": "Activity log",
   "Hướng dẫn sử dụng": "User guide",
   "Cài đặt": "Settings",
+  "Cài đặt thông báo": "Notification settings",
   "Ngôn ngữ hiển thị": "Display language",
   "Chọn ngôn ngữ dùng trong ứng dụng.": "Choose the language used in the app.",
   "Quản lý ngôn ngữ và mật khẩu tài khoản.": "Manage your account language and password.",

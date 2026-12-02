@@ -233,6 +233,7 @@ fieldset.picker legend { padding: 0 6px; color: var(--ink-2); font-size: 14px; f
 .menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: 30; display: flex; min-width: 220px; flex-direction: column; padding: 6px; border: 1px solid var(--line); border-radius: 10px; background: #fff; box-shadow: var(--shadow-lg); animation: rise .15s ease-out; }
 .menu.wide { width: 340px; }
 .menu.right { right: 0; left: auto; }
+.menu.account-menu { max-height: calc(100vh - var(--header-h) - 16px); overflow-y: auto; overscroll-behavior: contain; }
 .menu > button { display: flex; align-items: center; gap: 10px; padding: 10px; border: 0; border-radius: 9px; background: none; text-align: left; font-size: 14px; font-weight: 500; }
 .menu > button svg { color: var(--ink-2); }
 .menu > button:hover:not(:disabled) { background: var(--hover); }
@@ -277,8 +278,6 @@ fieldset.picker legend { padding: 0 6px; color: var(--ink-2); font-size: 14px; f
 .api-status.ok i { background: var(--green); }
 .api-status.down { color: var(--red); }
 .api-status.down i { background: var(--red); }
-.footer-links { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; margin-left: auto; }
-.footer-links .link { color: var(--ink-2); font-size: 13px; font-weight: 600; }
 .help-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
 .help-item { display: flex; gap: 10px; padding: 12px; border: 1.5px solid var(--line); border-radius: 12px; background: #fff; text-align: left; }
 .help-item:hover { border-color: #c7d4e6; background: var(--primary-soft); }
@@ -504,7 +503,13 @@ tbody tr:hover td { background: #fafaf7; }
 
 /* Trang tổng quan */
 .home-main { min-width: 0; }
-.side-bottom { margin-top: auto; padding-top: 8px; border-top: 1px solid var(--line-soft); }
+.notification-settings { display: flex; flex-direction: column; padding: 2px 6px 6px; }
+.notification-setting { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 4px; color: var(--ink-2); font-size: 13px; font-weight: 500; cursor: pointer; }
+.notification-setting input { position: relative; width: 34px; min-height: 20px; height: 20px; flex: 0 0 auto; margin: 0; appearance: none; border: 0; border-radius: 999px; background: #d1d5db; cursor: pointer; transition: background .15s; }
+.notification-setting input::after { position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: var(--shadow-sm); content: ""; transition: transform .15s; }
+.notification-setting input:checked { background: var(--primary); }
+.notification-setting input:checked::after { transform: translateX(14px); }
+.notification-setting input:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 
 /* ═══════════ Trang Hướng dẫn ═══════════ */
 .guide-layout { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 28px; align-items: start; }
@@ -551,7 +556,6 @@ tbody tr:hover td { background: #fafaf7; }
   .main { padding: 12px 10px 4px; }
   .canvas { padding: 22px 16px; border-radius: 12px; }
   .footer { padding: 14px; }
-  .footer-links { margin-left: 0; }
   .hero h1 { font-size: 30px; }
   .hero-sub { font-size: 16px; }
   .quests { grid-template-columns: 1fr; }

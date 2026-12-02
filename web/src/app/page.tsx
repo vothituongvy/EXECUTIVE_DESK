@@ -12,7 +12,7 @@ import { MeetingsPage } from "@/components/meetings";
 import { TasksPage } from "@/components/tasks";
 import { GuidePage } from "@/components/guides";
 import { SettingsPage } from "@/components/settings";
-import { Activity, Footer, Header, NavItem, QuickAction, Sidebar } from "@/components/shell";
+import { Activity, Footer, Header, NavItem, NotificationSettings, QuickAction, Sidebar } from "@/components/shell";
 import { ErrorBox, Loading } from "@/components/ui";
 import { ApiError, apiUrl, createClient, Home, loadSession, Me, Person, saveSession, Session } from "@/lib/api";
 import { LanguageProvider, useLanguage } from "@/lib/i18n";
@@ -73,6 +73,23 @@ const sectionTitles: Record<Section, string> = {
 function Workspace({ session, onSession, onSignOut }: { session: Session; onSession: (s: Session) => void; onSignOut: () => void }) {
   const { t } = useLanguage();
   const client = useMemo(() => createClient(session.accessToken, session.organizationId), [session]);
+  const notificationStorageKey = `executive-desk-notifications:${session.user.id}`;
+  const [notificationSettings, setNotificationSettings] = useState<NotificationSettings>(() => {
+    const defaults = { tasks: true, meetings: true, approvals: true, delegations: true };
+    try {
+      const saved = JSON.parse(window.localStorage.getItem(notificationStorageKey) ?? "null");
+      if (!saved || typeof saved !== "object") return defaults;
+      return {
+        tasks: typeof saved.tasks === "boolean" ? saved.tasks : true,
+        meetings: typeof saved.meetings === "boolean" ? saved.meetings : true,
+        approvals: typeof saved.approvals === "boolean" ? saved.approvals : true,
+        delegations: typeof saved.delegations === "boolean" ? saved.delegations : true,
+      };
+    } catch {
+      return defaults;
+    }
+  });
+  const notificationSettingsRef = useRef(notificationSettings);
   const [me, setMe] = useState<Me | null>(null);
   const [people, setPeople] = useState<Person[]>([]);
   const [home, setHome] = useState<Home | null>(null);
@@ -91,6 +108,10 @@ function Workspace({ session, onSession, onSignOut }: { session: Session; onSess
     setToasts((list) => [...list.slice(-3), { id, text, tone }]);
     setTimeout(() => setToasts((list) => list.filter((t) => t.id !== id)), 5000);
   }, []);
+  useEffect(() => {
+    notificationSettingsRef.current = notificationSettings;
+    window.localStorage.setItem(notificationStorageKey, JSON.stringify(notificationSettings));
+  }, [notificationSettings, notificationStorageKey]);
   const refresh = useCallback(() => setTick((t) => t + 1), []);
   // Hồ sơ + danh bạ. Tải lại khi quyền thay đổi.
   const [profileVersion, setProfileVersion] = useState(0);
@@ -132,24 +153,26 @@ function Workspace({ session, onSession, onSignOut }: { session: Session; onSess
 
   // Realtime: thông báo đúng người, lưu vào chuông thông báo, tự tải lại dữ liệu.
   useEffect(() => {
-    const messages: Record<string, (p: Record<string, unknown>) => [string, IconName, Section]> = {
-      "task.assigned": (p) => [`${t("Bạn được giao việc:")} ${p.title}`, "tasks", "tasks"],
-      "task.updated": (p) => [`${t("Công việc")} “${p.title}” ${t("vừa được cập nhật")}`, "tasks", "tasks"],
-      "meeting.invited": (p) => [`${p.organizer} ${t("mời bạn họp:")} ${p.title}`, "calendar", "meetings"],
-      "meeting.updated": (p) => [`${t("Cuộc họp")} “${p.title}” ${t("đổi thời gian")}`, "calendar", "meetings"],
-      "meeting.cancelled": (p) => [`${t("Cuộc họp")} “${p.title}” ${t("đã bị hủy")}`, "calendar", "meetings"],
-      "approval.requested": (p) => [`${t("Đề xuất mới chờ duyệt:")} ${p.title}`, "approval", "approvals"],
-      "approval.decided": (p) => [`${t("Đề xuất")} “${p.title}” ${t("đã được xử lý")}`, "approval", "approvals"],
-      "delegation.created": () => [t("Bạn vừa được ủy quyền mới"), "delegation", "delegations"],
+    const messages: Record<string, (p: Record<string, unknown>) => [string, IconName, Section, keyof NotificationSettings]> = {
+      "task.assigned": (p) => [`${t("Bạn được giao việc:")} ${p.title}`, "tasks", "tasks", "tasks"],
+      "task.updated": (p) => [`${t("Công việc")} “${p.title}” ${t("vừa được cập nhật")}`, "tasks", "tasks", "tasks"],
+      "meeting.invited": (p) => [`${p.organizer} ${t("mời bạn họp:")} ${p.title}`, "calendar", "meetings", "meetings"],
+      "meeting.updated": (p) => [`${t("Cuộc họp")} “${p.title}” ${t("đổi thời gian")}`, "calendar", "meetings", "meetings"],
+      "meeting.cancelled": (p) => [`${t("Cuộc họp")} “${p.title}” ${t("đã bị hủy")}`, "calendar", "meetings", "meetings"],
+      "approval.requested": (p) => [`${t("Đề xuất mới chờ duyệt:")} ${p.title}`, "approval", "approvals", "approvals"],
+      "approval.decided": (p) => [`${t("Đề xuất")} “${p.title}” ${t("đã được xử lý")}`, "approval", "approvals", "approvals"],
+      "delegation.created": () => [t("Bạn vừa được ủy quyền mới"), "delegation", "delegations", "delegations"],
     };
     return connectHub(apiUrl, session.accessToken, (name, payload) => {
       if (name === "permissions.changed" || name === "delegation.created") setProfileVersion((v) => v + 1);
       const info = messages[name]?.((payload ?? {}) as Record<string, unknown>);
       if (info) {
-        const [text, icon, target] = info;
-        toast(text, "info");
-        setActivity((list) => [{ id: ++counter.current, text, icon, at: new Date(), section: target }, ...list].slice(0, 20));
-        setUnread((n) => n + 1);
+        const [text, icon, target, category] = info;
+        if (notificationSettingsRef.current[category]) {
+          toast(text, "info");
+          setActivity((list) => [{ id: ++counter.current, text, icon, at: new Date(), section: target }, ...list].slice(0, 20));
+          setUnread((n) => n + 1);
+        }
       }
       refresh();
     });
@@ -185,8 +208,8 @@ function Workspace({ session, onSession, onSignOut }: { session: Session; onSess
   if (can(p, "roles.view", "organization")) admin.push({ id: "roles", label: t("Vai trò & quyền"), icon: "shield" });
   if (can(p, "audit.view", "organization")) admin.push({ id: "audit", label: t("Nhật ký"), icon: "audit" });
 
-  const allowed = [...work, ...admin, { id: "settings" as const, label: t("Cài đặt"), icon: "key" as const }];
-  const current = section === "help" || allowed.some((item) => item.id === section) ? section : allowed[0]?.id ?? "home";
+  const allowed = [...work, ...admin];
+  const current = section === "settings" || section === "help" || allowed.some((item) => item.id === section) ? section : allowed[0]?.id ?? "home";
   const navigate = (next: Section, create = false) => {
     setSection(next);
     setOpenNew(create);
@@ -212,6 +235,8 @@ function Workspace({ session, onSession, onSignOut }: { session: Session; onSess
             quickCreate={quickCreate}
             activity={activity}
             unread={unread}
+            notificationSettings={notificationSettings}
+            onNotificationSettingsChange={setNotificationSettings}
             onReadAll={() => setUnread(0)}
             navigate={navigate}
             onSwitchOrg={switchOrganization}
@@ -239,7 +264,7 @@ function Workspace({ session, onSession, onSignOut }: { session: Session; onSess
           </main>
 
           {/* 5. Footer */}
-          <Footer navigate={navigate} />
+          <Footer />
         </div>
 
         <div className="toasts" aria-live="polite">
