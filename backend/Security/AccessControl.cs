@@ -98,6 +98,12 @@ public sealed class AccessControl(IMongoDatabase database, IPermissionCache cach
 
     public async Task<MemberContext?> ForUserAsync(string userId, string organizationId)
     {
+        var organization = await database.GetCollection<DeskOrganization>("organizations")
+            .Find(x => x.Id == organizationId)
+            .Project(x => new { x.Id, x.Status })
+            .FirstOrDefaultAsync();
+        if (organization is null || organization.Status == "suspended") return null;
+
         var version = await cache.GetVersionAsync(organizationId);
         var cacheKey = $"ed:perm:{organizationId}:{version}:{userId}";
         CachedContext? cached = null;

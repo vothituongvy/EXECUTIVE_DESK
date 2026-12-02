@@ -88,7 +88,7 @@ public static class DevelopmentDemoSeeder
         var organization = await db.Organizations.Find(x => x.Slug == OrganizationSlug).FirstOrDefaultAsync();
         if (organization is null)
         {
-            organization = new DeskOrganization { Name = OrganizationName, Slug = OrganizationSlug };
+            organization = new DeskOrganization { Name = OrganizationName, Slug = OrganizationSlug, CreatedAt = DateTime.UtcNow };
             await db.Organizations.InsertOneAsync(organization);
         }
         var orgId = organization.Id;

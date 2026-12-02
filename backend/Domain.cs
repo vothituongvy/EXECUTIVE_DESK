@@ -21,6 +21,29 @@ public sealed class DeskOrganization
     public string Name { get; set; } = "";
     public string Slug { get; set; } = "";
     public string Status { get; set; } = "active";
+    public DateTime? CreatedAt { get; set; }
+}
+
+public sealed class PlatformAdmin
+{
+    [BsonId] public string Id { get; set; } = ObjectId.GenerateNewId().ToString();
+    public string Email { get; set; } = "";
+    public string DisplayName { get; set; } = "";
+    public string PasswordHash { get; set; } = "";
+    public string Status { get; set; } = "active";
+    public bool IsBootstrapAdmin { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+
+public sealed class PlatformAuditLog
+{
+    [BsonId] public string Id { get; set; } = ObjectId.GenerateNewId().ToString();
+    public string ActorId { get; set; } = "";
+    public string ActorEmail { get; set; } = "";
+    public string Action { get; set; } = "";
+    public string TargetId { get; set; } = "";
+    public string Details { get; set; } = "";
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
 
 public static class MemberKinds

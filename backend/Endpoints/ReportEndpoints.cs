@@ -9,7 +9,7 @@ public static class ReportEndpoints
 {
     public static void MapReportEndpoints(this WebApplication app)
     {
-        var org = app.MapGroup("/api/organizations/{organizationId}").RequireAuthorization();
+        var org = app.MapGroup("/api/organizations/{organizationId}").RequireAuthorization("TenantUser");
 
         org.MapGet("/reports", async (string organizationId, DateTime? from, DateTime? to, string? department,
             ClaimsPrincipal principal, AccessControl access, DeskDb db) =>

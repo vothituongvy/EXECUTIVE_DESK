@@ -11,6 +11,43 @@ export type Session = {
   user: { id: string; name: string; email: string };
 };
 
+export type PlatformAdminInfo = {
+  id: string;
+  email: string;
+  displayName: string;
+  status: "active" | "suspended";
+  createdAt: string;
+};
+
+export type PlatformSession = {
+  accessToken: string;
+  administrator: PlatformAdminInfo;
+};
+
+export type WebLoginResult =
+  | { accountType: "organization"; session: Session }
+  | { accountType: "platform"; session: PlatformSession };
+
+export type PlatformOrganization = {
+  id: string;
+  name: string;
+  slug: string;
+  status: "active" | "suspended";
+  createdAt: string | null;
+  activeMembers: number;
+  suspendedMembers: number;
+  owner: { name: string; email: string } | null;
+};
+
+export type PlatformAuditEntry = {
+  id: string;
+  actorEmail: string;
+  action: string;
+  targetName: string;
+  details: string;
+  createdAt: string;
+};
+
 export type Me = {
   id: string;
   name: string;
@@ -289,11 +326,28 @@ export function createClient(token: string, organizationId: string) {
   };
 }
 
+export function createPlatformClient(token: string) {
+  const call = async <T>(method: string, path: string, body?: unknown): Promise<T> => {
+    const response = await fetch(`${apiUrl}${path}`, {
+      method,
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    return parse<T>(response);
+  };
+  return {
+    get: <T>(path: string) => call<T>("GET", path),
+    post: <T>(path: string, body?: unknown) => call<T>("POST", path, body ?? {}),
+    patch: <T>(path: string, body: unknown) => call<T>("PATCH", path, body),
+  };
+}
+
 export type Client = ReturnType<typeof createClient>;
 
 // Lưu phiên trong sessionStorage: giữ đăng nhập khi tải lại trang nhưng tự xóa khi đóng tab.
 // Production nên chuyển sang cookie HttpOnly + refresh token.
 const sessionKey = "executive-desk.session";
+const platformSessionKey = "executive-desk.platform-admin-session";
 
 export function loadSession(): Session | null {
   if (typeof window === "undefined") return null;
@@ -309,6 +363,25 @@ export function saveSession(session: Session | null) {
   try {
     if (session) window.sessionStorage.setItem(sessionKey, JSON.stringify(session));
     else window.sessionStorage.removeItem(sessionKey);
+  } catch {
+    // Trình duyệt chặn storage: vẫn dùng được trong phiên hiện tại.
+  }
+}
+
+export function loadPlatformSession(): PlatformSession | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.sessionStorage.getItem(platformSessionKey);
+    return raw ? (JSON.parse(raw) as PlatformSession) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function savePlatformSession(session: PlatformSession | null) {
+  try {
+    if (session) window.sessionStorage.setItem(platformSessionKey, JSON.stringify(session));
+    else window.sessionStorage.removeItem(platformSessionKey);
   } catch {
     // Trình duyệt chặn storage: vẫn dùng được trong phiên hiện tại.
   }

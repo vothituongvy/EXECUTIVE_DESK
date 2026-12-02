@@ -39,6 +39,7 @@ builder.Services.AddSingleton(new MongoClient(mongoConnection).GetDatabase(datab
 builder.Services.AddSingleton<DeskDb>();
 builder.Services.AddSingleton(jwt);
 builder.Services.AddSingleton<PasswordHasher<DeskUser>>();
+builder.Services.AddSingleton<PasswordHasher<PlatformAdmin>>();
 builder.Services.AddSingleton<AccessControl>();
 builder.Services.AddSingleton<AuditWriter>();
 builder.Services.AddSingleton<Notifier>();
@@ -74,7 +75,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidateIssuer = true,
             ValidIssuer = TokenFactory.Issuer,
             ValidateAudience = true,
-            ValidAudience = TokenFactory.Audience,
+            ValidAudiences = [TokenFactory.Audience, PlatformTokenFactory.Audience],
             ValidateIssuerSigningKey = true,
             IssuerSigningKey = jwt.Key,
             ValidateLifetime = true,
@@ -91,7 +92,17 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             }
         };
     });
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy("TenantUser", policy => policy
+        .RequireAuthenticatedUser()
+        .RequireAssertion(context =>
+            !context.User.HasClaim(PlatformTokenFactory.ClaimType, "true")
+            && !string.IsNullOrWhiteSpace(context.User.FindFirstValue("org"))));
+    options.AddPolicy("PlatformAdmin", policy => policy
+        .RequireAuthenticatedUser()
+        .RequireClaim(PlatformTokenFactory.ClaimType, "true"));
+});
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -131,11 +142,12 @@ if (app.Environment.IsDevelopment() && builder.Configuration.GetValue("Demo:Enab
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 app.MapAuthEndpoints();
+app.MapPlatformAdminEndpoints();
 app.MapAdminEndpoints();
 app.MapWorkEndpoints();
 app.MapProjectEndpoints();
 app.MapDocumentEndpoints();
 app.MapReportEndpoints();
 app.MapAssistantEndpoints();
-app.MapHub<OrganizationHub>("/hubs/organization").RequireAuthorization();
+app.MapHub<OrganizationHub>("/hubs/organization").RequireAuthorization("TenantUser");
 app.Run();

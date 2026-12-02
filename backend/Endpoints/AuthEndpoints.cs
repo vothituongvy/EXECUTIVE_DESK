@@ -18,12 +18,54 @@ public static class AuthEndpoints
                 return Results.BadRequest(new { message = "Vui lòng nhập email và mật khẩu." });
 
             var email = request.Email.Trim().ToLowerInvariant();
+            if (await db.PlatformAdmins.Find(x => x.Email == email).AnyAsync())
+                return Results.Json(new { message = "Email hoặc mật khẩu không đúng." }, statusCode: 401);
             var user = await db.Users.Find(x => x.Email == email).FirstOrDefaultAsync();
             if (user is null || string.IsNullOrEmpty(user.PasswordHash)
                 || hasher.VerifyHashedPassword(user, user.PasswordHash, request.Password) == PasswordVerificationResult.Failed)
                 return Results.Json(new { message = "Email hoặc mật khẩu không đúng." }, statusCode: 401);
 
             return await IssueSessionAsync(db, jwt, user, request.OrganizationId);
+        }).AllowAnonymous().RequireRateLimiting("auth");
+
+        // Web tự định tuyến đến không gian phù hợp sau khi kiểm tra email/mật khẩu.
+        app.MapPost("/api/auth/web-login", async (LoginRequest request, DeskDb db,
+            PasswordHasher<DeskUser> userHasher, PasswordHasher<PlatformAdmin> adminHasher, JwtOptions jwt) =>
+        {
+            if (string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.Password))
+                return Results.BadRequest(new { message = "Vui lòng nhập email và mật khẩu." });
+
+            var email = request.Email.Trim().ToLowerInvariant();
+            var platformAdmin = await db.PlatformAdmins.Find(x => x.Email == email).FirstOrDefaultAsync();
+            if (platformAdmin is not null)
+            {
+                if (platformAdmin.Status != "active" || string.IsNullOrEmpty(platformAdmin.PasswordHash)
+                    || adminHasher.VerifyHashedPassword(platformAdmin, platformAdmin.PasswordHash, request.Password) == PasswordVerificationResult.Failed)
+                    return Results.Json(new { message = "Email hoặc mật khẩu không đúng." }, statusCode: 401);
+
+                var platformSession = new
+                {
+                    accessToken = PlatformTokenFactory.Create(platformAdmin, jwt),
+                    tokenType = "Bearer",
+                    expiresIn = (int)jwt.Lifetime.TotalSeconds,
+                    administrator = new
+                    {
+                        id = platformAdmin.Id,
+                        email = platformAdmin.Email,
+                        displayName = platformAdmin.DisplayName,
+                        status = platformAdmin.Status,
+                        createdAt = platformAdmin.CreatedAt
+                    }
+                };
+                return Results.Ok(new WebLoginResult("platform", platformSession));
+            }
+
+            var user = await db.Users.Find(x => x.Email == email).FirstOrDefaultAsync();
+            if (user is null || string.IsNullOrEmpty(user.PasswordHash)
+                || userHasher.VerifyHashedPassword(user, user.PasswordHash, request.Password) == PasswordVerificationResult.Failed)
+                return Results.Json(new { message = "Email hoặc mật khẩu không đúng." }, statusCode: 401);
+
+            return await IssueSessionAsync(db, jwt, user, request.OrganizationId, webLogin: true);
         }).AllowAnonymous().RequireRateLimiting("auth");
 
         app.MapPost("/api/auth/change-password", async (ChangePasswordRequest request, ClaimsPrincipal principal,
@@ -51,7 +93,7 @@ public static class AuthEndpoints
                 return Results.Conflict(new { message = "Mật khẩu đã thay đổi. Hãy thử lại." });
 
             return Results.Ok(new { message = "Mật khẩu đã được cập nhật." });
-        }).RequireAuthorization().RequireRateLimiting("auth");
+        }).RequireAuthorization("TenantUser").RequireRateLimiting("auth");
 
         app.MapPost("/api/auth/switch-organization", async (SwitchOrganizationRequest request, ClaimsPrincipal principal, DeskDb db, JwtOptions jwt) =>
         {
@@ -60,14 +102,14 @@ public static class AuthEndpoints
             var user = await db.Users.Find(x => x.Id == userId).FirstOrDefaultAsync();
             if (user is null) return Results.Unauthorized();
             return await IssueSessionAsync(db, jwt, user, request.OrganizationId, strict: true);
-        }).RequireAuthorization();
+        }).RequireAuthorization("TenantUser");
 
         app.MapGet("/api/organizations", async (ClaimsPrincipal principal, DeskDb db) =>
         {
             var userId = principal.GetUserId();
             if (userId is null) return Results.Unauthorized();
             return Results.Ok(await OrganizationsOfAsync(db, userId));
-        }).RequireAuthorization();
+        }).RequireAuthorization("TenantUser");
 
         // Hồ sơ người dùng trong tổ chức hiện tại: quyền hiệu lực, role, ủy quyền đang nhận.
         app.MapGet("/api/me", async (ClaimsPrincipal principal, DeskDb db, AccessControl access) =>
@@ -103,7 +145,7 @@ public static class AuthEndpoints
                     .GroupBy(d => d.GrantorUserId)
                     .Select(g => new { grantorId = g.Key, grantorName = names.GetValueOrDefault(g.Key, ""), permissions = g.Select(x => x.Permission) })
             });
-        }).RequireAuthorization();
+        }).RequireAuthorization("TenantUser");
 
         // Chấp nhận lời mời: người mới đặt mật khẩu; người đã có tài khoản xác nhận bằng mật khẩu hiện tại.
         app.MapPost("/api/auth/invitations/accept", async (AcceptInvitationRequest request, DeskDb db,
@@ -116,6 +158,8 @@ public static class AuthEndpoints
             if (invitation is null || invitation.AcceptedAt is not null || invitation.RevokedAt is not null
                 || invitation.ExpiresAt <= DateTime.UtcNow)
                 return Results.BadRequest(new { message = "Lời mời không hợp lệ hoặc đã hết hạn." });
+            if (await db.PlatformAdmins.Find(x => x.Email == invitation.Email.ToLowerInvariant()).AnyAsync())
+                return Results.Conflict(new { message = "Email này dành cho quản trị viên nền tảng, không thể tham gia tổ chức bằng cùng tài khoản." });
 
             var user = await db.Users.Find(x => x.Email == invitation.Email).FirstOrDefaultAsync();
             if (user is null)
@@ -171,10 +215,18 @@ public static class AuthEndpoints
                 || string.IsNullOrWhiteSpace(request.DisplayName) || request.DisplayName.Trim().Length > 100
                 || string.IsNullOrWhiteSpace(request.OrganizationName) || request.OrganizationName.Trim().Length > 120)
                 return Results.BadRequest(new { message = "Email hợp lệ, mật khẩu ≥ 12 ký tự, họ tên và tên tổ chức là bắt buộc." });
+            var normalizedEmail = emailInput!.ToLowerInvariant();
+            if (await db.PlatformAdmins.Find(x => x.Email == normalizedEmail).AnyAsync())
+                return Results.Conflict(new { message = "Email này đã được dùng cho quản trị viên nền tảng." });
 
-            var organization = new DeskOrganization { Name = request.OrganizationName.Trim(), Slug = Slugs.Create(request.OrganizationName) };
+            var organization = new DeskOrganization
+            {
+                Name = request.OrganizationName.Trim(),
+                Slug = Slugs.Create(request.OrganizationName),
+                CreatedAt = DateTime.UtcNow
+            };
             await db.Organizations.InsertOneAsync(organization);
-            var user = new DeskUser { Email = emailInput.ToLowerInvariant(), DisplayName = request.DisplayName.Trim() };
+            var user = new DeskUser { Email = normalizedEmail, DisplayName = request.DisplayName.Trim() };
             user.PasswordHash = hasher.HashPassword(user, request.Password);
             await db.Users.InsertOneAsync(user);
 
@@ -211,7 +263,8 @@ public static class AuthEndpoints
             .ToArray();
     }
 
-    private static async Task<IResult> IssueSessionAsync(DeskDb db, JwtOptions jwt, DeskUser user, string? organizationId, bool strict = false)
+    private static async Task<IResult> IssueSessionAsync(DeskDb db, JwtOptions jwt, DeskUser user,
+        string? organizationId, bool strict = false, bool webLogin = false)
     {
         var organizations = await OrganizationsOfAsync(db, user.Id);
         if (organizations.Length == 0)
@@ -227,14 +280,24 @@ public static class AuthEndpoints
         if (user.LastOrganizationId != chosen)
             await db.Users.UpdateOneAsync(x => x.Id == user.Id, Builders<DeskUser>.Update.Set(x => x.LastOrganizationId, chosen));
 
-        return Results.Ok(new
-        {
-            accessToken = TokenFactory.Create(user, chosen, jwt),
-            tokenType = "Bearer",
-            expiresIn = (int)jwt.Lifetime.TotalSeconds,
-            user = new { id = user.Id, name = user.DisplayName, email = user.Email },
-            organizationId = chosen,
-            organizations
-        });
+        var session = new OrganizationSession(
+            TokenFactory.Create(user, chosen, jwt),
+            "Bearer",
+            (int)jwt.Lifetime.TotalSeconds,
+            new SessionUser(user.Id, user.DisplayName, user.Email),
+            chosen,
+            organizations);
+        if (webLogin) return Results.Ok(new WebLoginResult("organization", session));
+        return Results.Ok(session);
     }
+
+    public sealed record SessionUser(string Id, string Name, string Email);
+    public sealed record OrganizationSession(
+        string AccessToken,
+        string TokenType,
+        int ExpiresIn,
+        SessionUser User,
+        string OrganizationId,
+        OrgSummary[] Organizations);
+    public sealed record WebLoginResult(string AccountType, object Session);
 }

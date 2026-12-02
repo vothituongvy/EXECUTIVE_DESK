@@ -12,7 +12,7 @@ public static class WorkEndpoints
 
     public static void MapWorkEndpoints(this WebApplication app)
     {
-        var org = app.MapGroup("/api/organizations/{organizationId}").RequireAuthorization();
+        var org = app.MapGroup("/api/organizations/{organizationId}").RequireAuthorization("TenantUser");
 
         // ═════════════ HÔM NAY ═════════════
         org.MapGet("/home", async (string organizationId, DateTime? from, DateTime? to, ClaimsPrincipal principal,

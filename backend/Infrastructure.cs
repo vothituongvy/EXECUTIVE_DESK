@@ -18,6 +18,8 @@ public sealed class DeskDb(IMongoDatabase database)
     public IMongoCollection<DeskRole> Roles => database.GetCollection<DeskRole>("organization_roles");
     public IMongoCollection<DeskInvitation> Invitations => database.GetCollection<DeskInvitation>("invitations");
     public IMongoCollection<DeskAuditLog> Audits => database.GetCollection<DeskAuditLog>("audit_logs");
+    public IMongoCollection<PlatformAdmin> PlatformAdmins => database.GetCollection<PlatformAdmin>("platform_admins");
+    public IMongoCollection<PlatformAuditLog> PlatformAudits => database.GetCollection<PlatformAuditLog>("platform_audit_logs");
     public IMongoCollection<DeskDelegation> Delegations => database.GetCollection<DeskDelegation>("delegations");
     public IMongoCollection<DeskTask> Tasks => database.GetCollection<DeskTask>("tasks");
     public IMongoCollection<DeskProject> Projects => database.GetCollection<DeskProject>("projects");
@@ -39,6 +41,17 @@ public sealed class DeskDb(IMongoDatabase database)
             Builders<DeskInvitation>.IndexKeys.Ascending(x => x.TokenHash), new CreateIndexOptions { Unique = true }));
         await Audits.Indexes.CreateOneAsync(new CreateIndexModel<DeskAuditLog>(
             Builders<DeskAuditLog>.IndexKeys.Ascending(x => x.OrganizationId).Descending(x => x.CreatedAt)));
+        await PlatformAdmins.Indexes.CreateOneAsync(new CreateIndexModel<PlatformAdmin>(
+            Builders<PlatformAdmin>.IndexKeys.Ascending(x => x.Email), new CreateIndexOptions { Unique = true }));
+        await PlatformAdmins.Indexes.CreateOneAsync(new CreateIndexModel<PlatformAdmin>(
+            Builders<PlatformAdmin>.IndexKeys.Ascending(x => x.IsBootstrapAdmin),
+            new CreateIndexOptions<PlatformAdmin>
+            {
+                Unique = true,
+                PartialFilterExpression = Builders<PlatformAdmin>.Filter.Eq(x => x.IsBootstrapAdmin, true)
+            }));
+        await PlatformAudits.Indexes.CreateOneAsync(new CreateIndexModel<PlatformAuditLog>(
+            Builders<PlatformAuditLog>.IndexKeys.Descending(x => x.CreatedAt)));
         await Delegations.Indexes.CreateOneAsync(new CreateIndexModel<DeskDelegation>(
             Builders<DeskDelegation>.IndexKeys.Ascending(x => x.OrganizationId).Ascending(x => x.DelegateUserId)));
         await Tasks.Indexes.CreateOneAsync(new CreateIndexModel<DeskTask>(
@@ -95,6 +108,30 @@ public static class TokenFactory
         };
         var token = new JwtSecurityToken(
             issuer: Issuer,
+            audience: Audience,
+            claims: claims,
+            expires: DateTime.UtcNow.Add(options.Lifetime),
+            signingCredentials: new SigningCredentials(options.Key, SecurityAlgorithms.HmacSha256));
+        return new JwtSecurityTokenHandler().WriteToken(token);
+    }
+}
+
+public static class PlatformTokenFactory
+{
+    public const string Audience = "executive-desk-platform-admin";
+    public const string ClaimType = "platform_admin";
+
+    public static string Create(PlatformAdmin admin, JwtOptions options)
+    {
+        var claims = new[]
+        {
+            new Claim(JwtRegisteredClaimNames.Sub, admin.Id),
+            new Claim(JwtRegisteredClaimNames.Email, admin.Email),
+            new Claim(JwtRegisteredClaimNames.Name, admin.DisplayName),
+            new Claim(ClaimType, "true")
+        };
+        var token = new JwtSecurityToken(
+            issuer: TokenFactory.Issuer,
             audience: Audience,
             claims: claims,
             expires: DateTime.UtcNow.Add(options.Lifetime),

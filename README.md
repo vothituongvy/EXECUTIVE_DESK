@@ -123,6 +123,34 @@ $env:Redis__ConnectionString = "localhost:6379"
 
 Tắt demo seeding bằng `$env:Demo__Enabled = "false"` trước khi chạy API. Nếu cần tạo chủ sở hữu qua `POST /api/auth/bootstrap`, dùng MongoDB database mới chưa có tài khoản, đồng thời đặt `$env:Bootstrap__Token` thành một token ngẫu nhiên. Bootstrap chỉ hoạt động khi database chưa có user nào.
 
+## Quản trị toàn hệ thống
+
+Quản trị viên nền tảng dùng luôn màn hình đăng nhập chung tại `http://localhost:3000`: nhập email và mật khẩu, hệ thống tự chuyển đến khu vực quản trị phù hợp. Đây không phải vai trò Owner/Admin trong một tổ chức. Tài khoản nền tảng có thể xem danh sách tổ chức, thông tin liên hệ quản trị viên, tạm ngưng/kích hoạt tổ chức, quản lý các tài khoản nền tảng khác và xem nhật ký. Tài khoản này không được cấp quyền xem công việc, tài liệu, cuộc họp hay dữ liệu nghiệp vụ của tenant. Khi tổ chức bị tạm ngưng, các phiên đang đăng nhập của thành viên cũng bị từ chối ở API.
+
+### Khởi tạo quản trị viên nền tảng đầu tiên
+
+Việc này độc lập với bootstrap tổ chức và có thể thực hiện trên database đã có thành viên. Đặt một bootstrap token ngẫu nhiên trong môi trường API **trước khi khởi động**:
+
+```powershell
+$env:PlatformAdmin__BootstrapToken = "MOT_CHUOI_NGAU_NHIEN_DAI_VA_KHO_DOAN"
+```
+
+Trong PowerShell khác, gọi endpoint bootstrap một lần (dùng đúng cùng token), thay email, họ tên và mật khẩu bằng giá trị của bạn:
+
+```powershell
+$env:PlatformAdmin__BootstrapToken = "MOT_CHUOI_NGAU_NHIEN_DAI_VA_KHO_DOAN"
+$body = @{
+  bootstrapToken = $env:PlatformAdmin__BootstrapToken
+  email = "admin@example.com"
+  displayName = "Platform Administrator"
+  password = "MAT_KHAU_RIENG_IT_NHAT_12_KY_TU"
+} | ConvertTo-Json
+Invoke-RestMethod -Uri "http://localhost:5000/api/platform/auth/bootstrap" `
+  -Method Post -ContentType "application/json" -Body $body
+```
+
+Bootstrap trả về phiên đăng nhập; sau khi tài khoản đầu tiên được tạo, endpoint không thể dùng lại. Gỡ `PlatformAdmin__BootstrapToken` khỏi môi trường và khởi động lại API. Sau đó đăng nhập tại `/platform-admin`; tạo các quản trị viên bổ sung từ tab **Quản trị viên**. Mỗi tài khoản có phiên token riêng, tách khỏi phiên tổ chức.
+
 ## API chính
 
 Mọi endpoint dưới `/api/organizations/{organizationId}` yêu cầu JWT của đúng tổ chức đó và kiểm tra quyền + phạm vi ở backend.
@@ -134,6 +162,7 @@ Mọi endpoint dưới `/api/organizations/{organizationId}` yêu cầu JWT củ
 - Trợ lý AI: `POST /assistant/chat` (cần quyền `ai.view`) giải đáp chức năng Executive Desk và hỗ trợ cân nhắc quyết định chung bằng Gemini Flash-Lite. Chỉ gửi câu hỏi/lịch sử hội thoại; không gửi tự động dữ liệu tổ chức. Cần cấu hình `Gemini__ApiKey` trên backend.
 - Ủy quyền: `GET|POST /delegations`, `GET /delegations/options`, `DELETE /delegations/{id}` (thu hồi).
 - Quản trị: `GET /overview`; `GET /members`, `PATCH /members/{userId}`, `PUT /members/{userId}/roles`; `GET|POST /invitations`, `DELETE /invitations/{id}`; `GET|POST /roles`, `PUT|DELETE /roles/{id}`, `GET /permission-catalog`; `GET /audit-logs`.
+- Quản trị nền tảng: `POST /api/platform/auth/bootstrap` (khởi tạo một lần bằng `PlatformAdmin__BootstrapToken`), `POST /api/platform/auth/login`; các endpoint yêu cầu platform token gồm `GET /api/platform/me`, `GET /api/platform/organizations`, `PATCH /api/platform/organizations/{id}/status`, `GET|POST /api/platform/administrators`, `PATCH /api/platform/administrators/{id}/status`, `GET /api/platform/audit`.
 - SignalR hub `/hubs/organization`: chỉ gửi tới đúng người liên quan – `task.assigned`, `task.updated`, `meeting.invited`, `meeting.updated`, `meeting.cancelled`, `approval.requested`, `approval.decided`, `delegation.created`, `permissions.changed`.
 
 Quyền dạng `[!]module.action[:scope]`; scope gồm `own`, `assigned`, `department`, `organization`.

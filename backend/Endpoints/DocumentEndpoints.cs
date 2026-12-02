@@ -23,7 +23,7 @@ public static class DocumentEndpoints
 
     public static void MapDocumentEndpoints(this WebApplication app)
     {
-        var org = app.MapGroup("/api/organizations/{organizationId}").RequireAuthorization();
+        var org = app.MapGroup("/api/organizations/{organizationId}").RequireAuthorization("TenantUser");
 
         org.MapGet("/documents", async (string organizationId, string? q, ClaimsPrincipal principal,
             AccessControl access, DeskDb db) =>

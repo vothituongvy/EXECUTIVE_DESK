@@ -20,7 +20,7 @@ public static class AssistantEndpoints
 
     public static void MapAssistantEndpoints(this WebApplication app)
     {
-        var org = app.MapGroup("/api/organizations/{organizationId}").RequireAuthorization();
+        var org = app.MapGroup("/api/organizations/{organizationId}").RequireAuthorization("TenantUser");
 
         org.MapPost("/assistant/chat", async (string organizationId, AssistantChatRequest? request,
             ClaimsPrincipal principal, AccessControl access, IConfiguration configuration,

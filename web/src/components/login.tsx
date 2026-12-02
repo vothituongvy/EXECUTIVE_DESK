@@ -1,7 +1,8 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
-import { apiUrl, publicGet, publicPost, Session } from "@/lib/api";
+import { useRouter } from "next/navigation";
+import { apiUrl, publicGet, publicPost, savePlatformSession, saveSession, Session, WebLoginResult } from "@/lib/api";
 import { Icon, IconName } from "./icons";
 import { useLanguage } from "@/lib/i18n";
 
@@ -16,6 +17,7 @@ const features: [IconName, string, string][] = [
 
 export function LoginScreen({ onSignedIn, inviteToken }: { onSignedIn: (session: Session) => void; inviteToken: string | null }) {
   const { language, t } = useLanguage();
+  const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
@@ -34,10 +36,21 @@ export function LoginScreen({ onSignedIn, inviteToken }: { onSignedIn: (session:
     setBusy(true);
     setError("");
     try {
-      const session = inviteToken
-        ? await publicPost<Session>("/api/auth/invitations/accept", { token: inviteToken, password, displayName: name || null })
-        : await publicPost<Session>("/api/auth/login", { email, password });
-      onSignedIn(session);
+      if (inviteToken) {
+        const session = await publicPost<Session>("/api/auth/invitations/accept", { token: inviteToken, password, displayName: name || null });
+        savePlatformSession(null);
+        onSignedIn(session);
+      } else {
+        const result = await publicPost<WebLoginResult>("/api/auth/web-login", { email, password });
+        if (result.accountType === "platform") {
+          saveSession(null);
+          savePlatformSession(result.session);
+          router.push("/platform-admin");
+          return;
+        }
+        savePlatformSession(null);
+        onSignedIn(result.session);
+      }
     } catch (cause) {
       setError(cause instanceof Error && cause.message !== "Failed to fetch" ? cause.message : `${t("Không kết nối được máy chủ")} (${apiUrl}). ${t("Kiểm tra API đã chạy chưa.")}`);
     } finally {
@@ -65,7 +78,7 @@ export function LoginScreen({ onSignedIn, inviteToken }: { onSignedIn: (session:
           <p className="muted">
             {inviteToken
               ? t("Người mới: đặt mật khẩu (tối thiểu 12 ký tự). Đã có tài khoản Executive Desk: nhập mật khẩu hiện tại.")
-              : t("Dùng email công việc mà quản trị viên đã mời bạn.")}
+              : t("Nhập email và mật khẩu. Hệ thống sẽ tự mở khu vực phù hợp.")}
           </p>
           <form onSubmit={submit} className="form">
             {inviteToken ? (

@@ -132,7 +132,7 @@ function Workspace({ session, onSession, onSignOut }: { session: Session; onSess
       })
       .catch((cause: unknown) => {
         if (!alive) return;
-        if (cause instanceof ApiError && cause.status === 401) onSignOut();
+        if (cause instanceof ApiError && (cause.status === 401 || cause.status === 403)) onSignOut();
         else setError(cause instanceof Error ? cause.message : t("Không tải được hồ sơ."));
       });
     return () => {
@@ -171,6 +171,10 @@ function Workspace({ session, onSession, onSignOut }: { session: Session; onSess
     };
     return connectHub(apiUrl, session.accessToken, (name, payload) => {
       if (name === "permissions.changed" || name === "delegation.created") setProfileVersion((v) => v + 1);
+      if (name === "organization.suspended") {
+        onSignOut();
+        return;
+      }
       const info = messages[name]?.((payload ?? {}) as Record<string, unknown>);
       if (info) {
         const [text, icon, target, category] = info;
@@ -182,7 +186,7 @@ function Workspace({ session, onSession, onSignOut }: { session: Session; onSess
       }
       refresh();
     });
-  }, [session.accessToken, toast, refresh, t]);
+  }, [session.accessToken, toast, refresh, t, onSignOut]);
 
   const switchOrganization = async (organizationId: string) => {
     try {

@@ -10,7 +10,7 @@ public static class AdminEndpoints
 {
     public static void MapAdminEndpoints(this WebApplication app)
     {
-        var org = app.MapGroup("/api/organizations/{organizationId}").RequireAuthorization();
+        var org = app.MapGroup("/api/organizations/{organizationId}").RequireAuthorization("TenantUser");
 
         // ───── Tổng quan quản trị ─────
         org.MapGet("/overview", async (string organizationId, ClaimsPrincipal principal, AccessControl access, DeskDb db) =>
