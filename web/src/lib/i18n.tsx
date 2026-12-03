@@ -804,6 +804,7 @@ const translations: Record<string, string> = {
   "Mã xác thực 2 lớp": "Two-factor code",
   "Mở ứng dụng Authenticator trên điện thoại và nhập mã 6 số của Executive Desk.": "Open the Authenticator app on your phone and enter the 6-digit Executive Desk code.",
   "Ghi nhớ đăng nhập trên máy này": "Keep me signed in on this device",
+  "Ghi nhớ đăng nhập": "Remember me",
   "Quên mật khẩu?": "Forgot password?",
   "Chưa có tài khoản? Liên hệ quản trị viên tổ chức để nhận lời mời.": "No account yet? Ask your organization admin for an invitation.",
   "KHÔI PHỤC TÀI KHOẢN": "ACCOUNT RECOVERY",

@@ -187,5 +187,9 @@ tbody tr:hover td { background: #fafaf7; }
 .comment-form { display: flex; align-items: flex-end; gap: 8px; }
 .comment-form textarea { flex: 1; min-height: 44px; }
 .reset-password-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
-.login-links { display: flex; justify-content: space-between; gap: 10px; margin-top: -4px; font-size: 13px; }
-.link-btn { padding: 0; border: 0; background: none; color: var(--primary); font: inherit; cursor: pointer; text-decoration: underline; }
+.login-options { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: -4px 0 2px; }
+.login-options .check-line { padding: 4px 0; font-size: 14px; }
+.login-options .check-line:hover { background: none; }
+.login-links { display: flex; justify-content: center; margin-top: 4px; font-size: 14px; }
+.link-btn { padding: 0; border: 0; background: none; color: var(--primary); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; text-decoration: none; }
+.link-btn:hover { text-decoration: underline; }

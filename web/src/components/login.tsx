@@ -129,19 +129,17 @@ export function LoginScreen({ onSignedIn, inviteToken, resetToken = null, onRese
               </label>
             )}
             {!inviteToken && (
-              <label className="check-line login-remember">
-                <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
-                <span>{t("Ghi nhớ đăng nhập trên máy này")}</span>
-              </label>
+              <div className="login-options">
+                <label className="check-line login-remember">
+                  <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+                  <span>{t("Ghi nhớ đăng nhập")}</span>
+                </label>
+                <button type="button" className="link-btn" onClick={() => { setForgot(true); setError(""); }}>{t("Quên mật khẩu?")}</button>
+              </div>
             )}
             {error && <div className="alert error" role="alert"><Icon name="alert" /><span>{error}</span></div>}
             <button className="btn primary full lg" disabled={busy}>{busy ? t("Đang xử lý…") : inviteToken ? t("Tham gia") : t("Đăng nhập")} {!busy && <Icon name="arrowRight" />}</button>
           </form>
-          {!inviteToken && (
-            <div className="login-links">
-              <button type="button" className="link-btn" onClick={() => { setForgot(true); setError(""); }}>{t("Quên mật khẩu?")}</button>
-            </div>
-          )}
           <p className="login-help"><Icon name="help" size={14} /> {t("Chưa có tài khoản? Liên hệ quản trị viên tổ chức để nhận lời mời.")}</p>
         </div>
         )}
