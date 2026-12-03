@@ -138,6 +138,8 @@ function Workspace({ session, onSession, onSignOut }: { session: Session; onSess
       toast("Đã kết nối Google Calendar. Bạn có thể tạo cuộc họp trực tuyến.", "success");
     } else if (googleCalendarResult === "denied") {
       toast("Bạn đã hủy kết nối Google Calendar.", "info");
+    } else if (googleCalendarResult === "scope") {
+      toast("Bạn chưa tick ô cho phép quản lý sự kiện lịch nên chưa kết nối được. Hãy bấm Kết nối Google Calendar lại và tick ô đó.", "error");
     } else if (googleCalendarResult === "invalid") {
       toast("Liên kết Google không hợp lệ hoặc đã hết hạn. Hãy thử kết nối lại.", "error");
     } else if (googleCalendarResult) {

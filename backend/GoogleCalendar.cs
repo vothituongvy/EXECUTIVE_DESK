@@ -113,6 +113,14 @@ public sealed class GoogleCalendarService
                 ["grant_type"] = "authorization_code"
             }, cancellationToken);
 
+            var grantedScopes = (GetString(token.RootElement, "scope") ?? "")
+                .Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (!grantedScopes.Any(x => x is "https://www.googleapis.com/auth/calendar.events" or "https://www.googleapis.com/auth/calendar"))
+            {
+                await db.GoogleCalendarCredentials.DeleteOneAsync(x => x.UserId == oauthState.UserId, cancellationToken);
+                return "scope";
+            }
+
             var refreshToken = GetString(token.RootElement, "refresh_token");
             if (string.IsNullOrWhiteSpace(refreshToken))
             {

@@ -335,6 +335,7 @@ const translations: Record<string, string> = {
   "Google Calendar đã được kết nối. Link Meet sẽ được tạo tự động.": "Google Calendar is connected. A Meet link will be created automatically.",
   "Kết nối tài khoản Google của bạn để tạo link Meet và gửi lời mời lịch.": "Connect your Google account to create a Meet link and send calendar invitations.",
   "Kết nối Google Calendar": "Connect Google Calendar",
+  "Kết nối lại Google Calendar": "Reconnect Google Calendar",
   "Kết nối Google Calendar trước": "Connect Google Calendar first",
   "Google Calendar chưa được cấu hình trên máy chủ.": "Google Calendar is not configured on the server.",
   "Đang kiểm tra kết nối Google Calendar…": "Checking Google Calendar connection…",
