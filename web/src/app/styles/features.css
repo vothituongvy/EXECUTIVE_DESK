@@ -209,6 +209,7 @@ tbody tr:hover td { background: #fafaf7; }
 .link-btn { padding: 0; border: 0; background: none; color: var(--primary); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; text-decoration: none; }
 .link-btn:hover { text-decoration: underline; }
 /* ── Hỗ trợ quyết định ── */
+.decision-tabs { margin-bottom: 16px; }
 .decision-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 16px; align-items: start; }
 .decision-side { display: flex; flex-direction: column; gap: 16px; }
 @media (max-width: 1000px) { .decision-grid { grid-template-columns: 1fr; } }

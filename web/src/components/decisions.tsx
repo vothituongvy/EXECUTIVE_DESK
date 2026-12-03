@@ -23,11 +23,13 @@ export function DecisionsPage() {
     <>
       <PageHeader icon="sparkles" tone="violet" title="Hỗ trợ quyết định"
         description="Phân tích từ dữ liệu thật của tổ chức: rủi ro trễ hạn, khối lượng công việc và so sánh phương án. Mọi gợi ý đều kèm lý do; quyết định cuối cùng thuộc về bạn." />
+      <div className="decision-tabs">
       <Tabs value={tab} onChange={setTab} items={[
         { id: "risks", label: "Rủi ro & ưu tiên" },
         { id: "workload", label: "Khối lượng & giao việc" },
         { id: "matrix", label: "So sánh phương án" },
       ]} />
+      </div>
       {tab === "risks" && <RisksTab />}
       {tab === "workload" && <WorkloadTab />}
       {tab === "matrix" && <MatrixTab />}

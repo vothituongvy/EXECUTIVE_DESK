@@ -5,6 +5,7 @@ using ExecutiveDesk.Api;
 using ExecutiveDesk.Api.Endpoints;
 using ExecutiveDesk.Api.Security;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Cors.Infrastructure;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
@@ -157,6 +158,20 @@ builder.Services.AddOpenApi();
 var app = builder.Build();
 if (app.Environment.IsDevelopment()) app.MapOpenApi();
 
+// Lỗi không lường trước: trả JSON kèm header CORS (mặc định ASP.NET xóa header nên trình duyệt chỉ thấy
+// "không kết nối được"). Chi tiết lỗi vẫn được ghi vào log của máy chủ.
+app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
+{
+    var policyProvider = context.RequestServices.GetRequiredService<ICorsPolicyProvider>();
+    var cors = context.RequestServices.GetRequiredService<ICorsService>();
+    var policy = await policyProvider.GetPolicyAsync(context, null);
+    if (policy is not null) cors.ApplyResult(cors.EvaluatePolicy(context, policy), context.Response);
+    context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+    await context.Response.WriteAsJsonAsync(new
+    {
+        message = "Máy chủ gặp lỗi khi xử lý yêu cầu này. Vui lòng thử lại; nếu vẫn lỗi, báo quản trị viên kèm thời điểm xảy ra."
+    });
+}));
 app.UseForwardedHeaders();
 app.UseCors();
 app.UseAuthentication();
