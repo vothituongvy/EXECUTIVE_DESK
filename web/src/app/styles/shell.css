@@ -43,9 +43,12 @@
 
 /* Tìm kiếm */
 .search-box { position: relative; min-width: 0; flex: 1 1 320px; max-width: 560px; }
-.search-field { display: flex; height: 40px; align-items: center; gap: 10px; padding: 0 10px 0 14px; border: 1px solid var(--line); border-radius: 8px; background: #f9fafb; color: var(--muted); transition: border-color .15s, background .15s, box-shadow .15s; }
+.search-field { display: flex; height: 40px; flex-direction: row; align-items: center; gap: 10px; padding: 0 10px 0 14px; border: 1px solid var(--line); border-radius: 8px; background: #f9fafb; color: var(--muted); transition: border-color .15s, background .15s, box-shadow .15s; }
 .search-field:focus-within { border-color: var(--primary); background: #fff; box-shadow: 0 0 0 3px var(--primary-soft); }
-.search-field input { min-height: 0; height: 100%; padding: 0; border: 0; background: transparent; box-shadow: none !important; font-size: 14px; }
+.search-field input { min-width: 0; min-height: 0; height: 100%; flex: 1; padding: 0; border: 0; background: transparent; box-shadow: none !important; font-size: 14px; }
+.search-field > svg { flex-shrink: 0; }
+.search-input { gap: 10px; font-weight: 400; cursor: text; }
+.search-input input::-webkit-search-cancel-button { cursor: pointer; }
 .search-results { position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 30; max-height: 70vh; overflow: auto; padding: 6px; border: 1px solid var(--line); border-radius: 10px; background: #fff; box-shadow: var(--shadow-lg); animation: rise .15s ease-out; }
 .search-results button, .search-person { display: flex; width: 100%; align-items: center; gap: 10px; padding: 9px 10px; border: 0; border-radius: 9px; background: none; text-align: left; font-size: 14px; }
 .search-results button:hover { background: var(--hover); }

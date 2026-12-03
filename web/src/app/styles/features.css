@@ -171,3 +171,4 @@ tbody tr:hover td { background: #fafaf7; }
 .cell { gap: 2px; padding: 4px 6px; border: 1.5px solid transparent; border-radius: 8px; font-size: 12px; font-weight: 600; }
 .cell select { min-height: 32px; padding: 2px 4px; font-size: 13px; }
 .cell.on { border-color: #c7d4e6; background: var(--primary-soft); color: var(--primary); }
+.row-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }

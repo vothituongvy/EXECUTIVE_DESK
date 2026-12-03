@@ -175,3 +175,21 @@ export function AsyncButton({ onClick, children, className = "btn primary", disa
 function translateNode(value: ReactNode, t: (text: string) => string): ReactNode {
   return typeof value === "string" ? t(value) : value;
 }
+
+// ───────────── Ô tìm kiếm ─────────────
+
+/** Ô tìm kiếm thống nhất: biểu tượng kính lúp bên trái, cùng kiểu với ô tìm kiếm trên thanh đầu trang. */
+export function SearchInput({ value, onChange, label, className = "" }: {
+  value: string;
+  onChange: (value: string) => void;
+  label: string;
+  className?: string;
+}) {
+  const { t } = useLanguage();
+  return (
+    <label className={`search-field search-input ${className}`.trim()}>
+      <Icon name="search" size={16} />
+      <input type="search" value={value} onChange={(event) => onChange(event.target.value)} aria-label={t(label)} placeholder={t(label)} />
+    </label>
+  );
+}

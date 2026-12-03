@@ -1,13 +1,13 @@
 "use client";
 
 import { FormEvent, useMemo, useState } from "react";
-import { Invitation, Member, Role } from "@/lib/api";
+import { DepartmentList, Invitation, Member, Role } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import { useLanguage } from "@/lib/i18n";
 import { levelLabel } from "./admin-constants";
 import { useDesk, useResource } from "./desk-context";
 import { Icon } from "./icons";
-import { AsyncButton, Avatar, Badge, Card, Empty, ErrorBox, Loading, Modal, PageHeader } from "./ui";
+import { AsyncButton, Avatar, Badge, Card, Empty, ErrorBox, Loading, Modal, PageHeader, SearchInput } from "./ui";
 
 // ═════════════ THÀNH VIÊN ═════════════
 
@@ -24,7 +24,11 @@ export function MembersPage() {
   const canManageRoles = can("members.manage", "organization");
   const roles = useResource(() => (canManageRoles || canInvite ? client.get<Role[]>("/roles") : Promise.resolve([] as Role[])), [canManageRoles, canInvite]);
 
-  const departments = useMemo(() => [...new Set((members.data ?? []).map((m) => m.department).filter(Boolean))].sort(), [members.data]);
+  const official = useResource(() => client.get<DepartmentList>("/departments").catch(() => null), []);
+  const departments = useMemo(() => [...new Set([
+    ...(official.data?.departments ?? []).map((d) => d.name),
+    ...(members.data ?? []).map((m) => m.department),
+  ].filter(Boolean))].sort(), [members.data, official.data]);
   const filtered = (members.data ?? []).filter((m) =>
     (!department || m.department === department)
     && `${m.name} ${m.email} ${m.position} ${m.roles.join(" ")}`.toLowerCase().includes(query.toLowerCase()));
@@ -53,7 +57,7 @@ export function MembersPage() {
       )}
       <Card>
         <div className="toolbar">
-          <input className="search" aria-label={t("Tìm tên, email, chức danh, vai trò…")} value={query} onChange={(e) => setQuery(e.target.value)} />
+          <SearchInput className="search" label="Tìm tên, email, chức danh, vai trò…" value={query} onChange={setQuery} />
           <select value={department} onChange={(e) => setDepartment(e.target.value)} aria-label={t("Lọc phòng ban")}>
             <option value="">{t("Mọi phòng ban")}</option>
             {departments.map((d) => <option key={d} value={d}>{t(d)}</option>)}

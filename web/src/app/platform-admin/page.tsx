@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import { Icon, IconName } from "@/components/icons";
 import { AdministratorsPanel, CreateOrganizationPanel, OverviewPanel, PasswordPanel } from "@/components/platform-admin/panels";
 import { Footer } from "@/components/shell";
-import { Avatar } from "@/components/ui";
+import { Avatar, SearchInput } from "@/components/ui";
 import { ApiError, createPlatformClient, loadPlatformSession, PlatformAdminInfo, PlatformAuditEntry, PlatformOrganization, PlatformOverview, PlatformSession, savePlatformSession } from "@/lib/api";
 import { LanguageProvider, useLanguage } from "@/lib/i18n";
 
@@ -365,7 +365,7 @@ function PlatformConsole({ session, onSignOut }: { session: PlatformSession; onS
               <div className="platform-heading-actions"><span className="badge tone-blue">{organizations.length} / 300</span><button type="button" className="btn primary small" onClick={() => { setCreatingOrganization((open) => !open); setError(""); setNotice(""); }}><Icon name="plus" size={16} />{t("Tạo tổ chức")}</button></div>
             </div>
             <form className="platform-filters" onSubmit={(event) => { event.preventDefault(); const search = queryInput.trim(); setQuery(search); void loadOrganizations(search, organizationStatus); }}>
-              <label className="platform-search"><Icon name="search" size={16} /><input aria-label={t("Tìm theo tên hoặc mã tổ chức")} placeholder={t("Tìm theo tên hoặc mã tổ chức")} value={queryInput} onChange={(event) => setQueryInput(event.target.value)} /></label>
+              <SearchInput className="platform-search" label="Tìm theo tên hoặc mã tổ chức" value={queryInput} onChange={setQueryInput} />
               <select aria-label={t("Lọc trạng thái tổ chức")} value={organizationStatus} onChange={(event) => setOrganizationStatus(event.target.value)}>
                 <option value="">{t("Tất cả trạng thái")}</option><option value="active">{t("Đang hoạt động")}</option><option value="suspended">{t("Đang tạm ngưng")}</option>
               </select>

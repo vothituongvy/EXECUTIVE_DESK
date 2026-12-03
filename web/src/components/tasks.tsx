@@ -5,7 +5,7 @@ import { Project, TaskItem } from "@/lib/api";
 import { formatDate, priorityLabels, relativeDue, taskStatusLabels, toLocalInput } from "@/lib/format";
 import { useDesk, useResource } from "./desk-context";
 import { Icon } from "./icons";
-import { AsyncButton, Avatar, Badge, Card, Empty, ErrorBox, Loading, Modal, PageHeader, Tabs } from "./ui";
+import { AsyncButton, Avatar, Badge, Card, Empty, ErrorBox, Loading, Modal, PageHeader, SearchInput, Tabs } from "./ui";
 import { useLanguage } from "@/lib/i18n";
 
 const statusTone = { todo: "gray", in_progress: "blue", blocked: "amber", done: "green" } as const;
@@ -84,7 +84,7 @@ export function TasksPage({ openNew }: { openNew: boolean }) {
               <option value="">{t("Tất cả trạng thái")}</option>
               {Object.entries(taskStatusLabels).map(([id, label]) => <option key={id} value={id}>{t(label)}</option>)}
             </select>
-            <input className="search" aria-label={t("Tìm theo tên việc…")} value={query} onChange={(e) => setQuery(e.target.value)} />
+            <SearchInput className="search" label="Tìm theo tên việc…" value={query} onChange={setQuery} />
           </div>
         </div>
         {tasks.error && <ErrorBox message={tasks.error} onRetry={tasks.reload} />}

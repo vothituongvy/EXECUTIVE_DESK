@@ -6,7 +6,7 @@ import { formatTime, toLocalInput } from "@/lib/format";
 import { useLanguage } from "@/lib/i18n";
 import { useDesk, useResource } from "./desk-context";
 import { Icon } from "./icons";
-import { AsyncButton, Badge, Card, Empty, ErrorBox, Loading, Modal, PageHeader } from "./ui";
+import { AsyncButton, Badge, Card, Empty, ErrorBox, Loading, Modal, PageHeader, SearchInput } from "./ui";
 
 const responseLabels: Record<string, string> = { pending: "Chưa phản hồi", accepted: "Tham dự", declined: "Đã từ chối" };
 
@@ -145,7 +145,7 @@ export function NewMeetingModal({ onClose }: { onClose: () => void }) {
         <label>{t("Nội dung / chương trình")}<textarea name="agenda" rows={3} /></label>
         <fieldset className="picker">
           <legend>{t("Người tham dự")} ({attendees.length}) <span className="hint">– {t("bạn tự động có trong danh sách")}</span></legend>
-          <input className="search" aria-label={t("Tìm người…")} value={filter} onChange={(e) => setFilter(e.target.value)} />
+          <SearchInput className="search" label="Tìm người…" value={filter} onChange={setFilter} />
           <div className="picker-list">
             {visible.map((p) => (
               <label key={p.id} className="check-line">

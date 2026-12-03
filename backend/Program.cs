@@ -153,5 +153,6 @@ app.MapDocumentEndpoints();
 app.MapReportEndpoints();
 app.MapAssistantEndpoints();
 app.MapPushEndpoints();
+app.MapDepartmentEndpoints();
 app.MapHub<OrganizationHub>("/hubs/organization").RequireAuthorization("TenantUser");
 app.Run();

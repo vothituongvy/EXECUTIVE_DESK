@@ -36,9 +36,7 @@
 .platform-panel-heading p { margin-top: 2px; color: var(--muted); font-size: 13px; }
 .platform-filters { display: flex; align-items: center; gap: 10px; padding: 16px 22px; border-bottom: 1px solid var(--line-soft); }
 .platform-filters select { width: auto; min-width: 170px; }
-.platform-search { position: relative; display: flex; flex-direction: row; gap: 0; min-width: 200px; flex: 1; align-items: center; }
-.platform-search > svg { position: absolute; top: 50%; left: 12px; transform: translateY(-50%); color: var(--muted); pointer-events: none; z-index: 1; }
-.platform-search input { width: 100%; margin: 0; padding-left: 36px; }
+.platform-search { min-width: 200px; flex: 1; }
 .platform-table { min-width: 850px; }
 .platform-table th { white-space: nowrap; }
 .platform-table td { min-width: 130px; }
@@ -118,7 +116,7 @@
 /* Trung tâm tài liệu */
 .document-upload { margin-bottom: 16px; }
 .document-upload-actions, .document-toolbar { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px; }
-.document-toolbar { margin-bottom: 10px; }
+.document-toolbar { margin-bottom: 10px; align-items: center; }
 .document-search { width: min(100%, 380px); }
 .document-list { display: flex; flex-direction: column; }
 .document-row { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 12px 2px; border-top: 1px solid var(--line-soft); }

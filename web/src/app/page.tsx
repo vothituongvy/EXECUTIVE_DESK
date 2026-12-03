@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AuditPage, MembersPage, OverviewPage, RolesPage } from "@/components/admin";
+import { AuditPage, DepartmentsPage, MembersPage, OverviewPage, RolesPage } from "@/components/admin";
 import { ApprovalsPage } from "@/components/approvals";
 import { DelegationsPage } from "@/components/delegations";
 import { DocumentsPage } from "@/components/documents";
@@ -71,6 +71,7 @@ const sectionTitles: Record<Section, string> = {
   delegations: "Ủy quyền",
   overview: "Tổng quan tổ chức",
   members: "Thành viên",
+  departments: "Phòng ban",
   roles: "Vai trò & quyền",
   audit: "Nhật ký hoạt động",
   settings: "Cài đặt",
@@ -226,6 +227,7 @@ function Workspace({ session, onSession, onSignOut }: { session: Session; onSess
   if (can(p, "members.view", "department")) {
     admin.push({ id: "overview", label: t("Tổng quan tổ chức"), icon: "grid" }, { id: "members", label: t("Thành viên"), icon: "users" });
   }
+  if (can(p, "departments.view", "organization")) admin.push({ id: "departments", label: t("Phòng ban"), icon: "building" });
   if (can(p, "roles.view", "organization")) admin.push({ id: "roles", label: t("Vai trò & quyền"), icon: "shield" });
   if (can(p, "audit.view", "organization")) admin.push({ id: "audit", label: t("Nhật ký"), icon: "audit" });
 
@@ -278,6 +280,7 @@ function Workspace({ session, onSession, onSignOut }: { session: Session; onSess
               {current === "delegations" && <DelegationsPage />}
               {current === "overview" && <OverviewPage navigate={navigate} />}
               {current === "members" && <MembersPage />}
+              {current === "departments" && <DepartmentsPage />}
               {current === "roles" && <RolesPage />}
               {current === "audit" && <AuditPage />}
               {current === "settings" && <SettingsPage notificationSettings={notificationSettings} onNotificationSettingsChange={setNotificationSettings} />}

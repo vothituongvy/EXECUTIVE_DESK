@@ -392,3 +392,15 @@ export function savePlatformSession(session: PlatformSession | null) {
     // Trình duyệt chặn storage: vẫn dùng được trong phiên hiện tại.
   }
 }
+
+export type Department = {
+  id: string | null;
+  name: string;
+  description: string;
+  managerId: string | null;
+  managerName: string | null;
+  memberCount: number;
+  createdAt: string | null;
+};
+
+export type DepartmentList = { canCreate: boolean; canUpdate: boolean; canDelete: boolean; departments: Department[] };

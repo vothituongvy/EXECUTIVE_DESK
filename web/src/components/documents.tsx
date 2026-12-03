@@ -5,7 +5,7 @@ import { DocumentItem, Meeting, TaskItem } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import { useDesk, useResource } from "./desk-context";
 import { Icon } from "./icons";
-import { AsyncButton, Card, Empty, ErrorBox, Loading, PageHeader } from "./ui";
+import { AsyncButton, Card, Empty, ErrorBox, Loading, PageHeader, SearchInput } from "./ui";
 import { useLanguage } from "@/lib/i18n";
 
 type LinkType = "none" | "task" | "meeting";
@@ -54,7 +54,7 @@ export function DocumentsPage() {
       )}
       <Card title="Tài liệu" icon="book" tone="blue">
         <div className="document-toolbar">
-          <label className="document-search">{t("Tìm tài liệu")}<input type="search" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
+          <SearchInput className="document-search" label="Tìm tài liệu" value={query} onChange={setQuery} />
           <span className="hint">{documents.data?.length ?? 0} {t("tài liệu")}</span>
         </div>
         {documents.error && <ErrorBox message={documents.error} onRetry={documents.reload} />}

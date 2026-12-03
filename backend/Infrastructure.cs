@@ -27,9 +27,12 @@ public sealed class DeskDb(IMongoDatabase database)
     public IMongoCollection<DeskMeeting> Meetings => database.GetCollection<DeskMeeting>("meetings");
     public IMongoCollection<DeskApproval> Approvals => database.GetCollection<DeskApproval>("approvals");
     public IMongoCollection<PushToken> PushTokens => database.GetCollection<PushToken>("push_tokens");
+    public IMongoCollection<DeskDepartment> Departments => database.GetCollection<DeskDepartment>("departments");
 
     public async Task EnsureIndexesAsync()
     {
+        await Departments.Indexes.CreateOneAsync(new CreateIndexModel<DeskDepartment>(
+            Builders<DeskDepartment>.IndexKeys.Ascending(x => x.OrganizationId).Ascending(x => x.Name)));
         await PushTokens.Indexes.CreateOneAsync(new CreateIndexModel<PushToken>(
             Builders<PushToken>.IndexKeys.Ascending(x => x.Token), new CreateIndexOptions { Unique = true }));
         await PushTokens.Indexes.CreateOneAsync(new CreateIndexModel<PushToken>(
