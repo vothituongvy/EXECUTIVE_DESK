@@ -12,6 +12,14 @@ public sealed class DeskUser
     public string DisplayName { get; set; } = "";
     public string PasswordHash { get; set; } = "";
     public string? LastOrganizationId { get; set; }
+    /// <summary>Tăng khi đổi/đặt lại mật khẩu hoặc đổi 2 lớp: mọi token cũ hết hiệu lực.</summary>
+    public int TokenVersion { get; set; }
+    /// <summary>Mật khẩu tạm do quản trị viên đặt: bắt đổi ở lần đăng nhập kế tiếp.</summary>
+    public bool MustChangePassword { get; set; }
+    public bool TotpEnabled { get; set; }
+    public string? TotpSecret { get; set; }
+    public string? TotpPendingSecret { get; set; }
+    public long TotpLastStep { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
 
@@ -32,6 +40,12 @@ public sealed class PlatformAdmin
     public string PasswordHash { get; set; } = "";
     public string Status { get; set; } = "active";
     public bool IsBootstrapAdmin { get; set; }
+    /// <summary>Tăng khi đổi/đặt lại mật khẩu hoặc đổi 2 lớp: mọi token cũ hết hiệu lực.</summary>
+    public int TokenVersion { get; set; }
+    public bool TotpEnabled { get; set; }
+    public string? TotpSecret { get; set; }
+    public string? TotpPendingSecret { get; set; }
+    public long TotpLastStep { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
 
@@ -184,6 +198,8 @@ public sealed class DeskTask
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? CompletedAt { get; set; }
+    /// <summary>none | daily | weekly | monthly — khi hoàn thành sẽ tự tạo việc kỳ sau.</summary>
+    public string Recurrence { get; set; } = "none";
 }
 
 public sealed class DeskDocument
@@ -275,8 +291,10 @@ public sealed class DeskApprovalEvent
 
 // ───────────── Request DTOs ─────────────
 
-public sealed record LoginRequest(string Email, string Password, string? OrganizationId);
+public sealed record LoginRequest(string Email, string Password, string? OrganizationId, bool? Remember = null, string? TwoFactorCode = null);
 public sealed record ChangePasswordRequest(string? CurrentPassword, string? NewPassword);
+public sealed record ForgotPasswordRequest(string? Email);
+public sealed record ResetPasswordRequest(string? Token, string? NewPassword);
 public sealed record SwitchOrganizationRequest(string? OrganizationId);
 public sealed record BootstrapRequest(string? BootstrapToken, string Email, string Password, string DisplayName, string OrganizationName);
 public sealed record AcceptInvitationRequest(string? Token, string? Password, string? DisplayName);
@@ -285,8 +303,8 @@ public sealed record AssignRolesRequest(string[]? RoleIds);
 public sealed record UpdateMemberRequest(string? Department, string? Position, string? Status, string[]? SupportsUserIds);
 public sealed record CreateInvitationRequest(string? Email, string? DisplayName, string? Department, string? Position, string? Kind, string[]? RoleIds);
 public sealed record CreateDelegationRequest(string? DelegateUserId, string[]? Permissions, DateTime StartsAt, DateTime EndsAt, string? Reason);
-public sealed record CreateTaskRequest(string? Title, string? Description, string? AssigneeId, DateTime? DueAt, string? Priority, string? RequestedBy, string[]? WatcherIds, string? ProjectId);
-public sealed record UpdateTaskRequest(string? Title, string? Description, string? AssigneeId, DateTime? DueAt, string? Priority, string? Status, string? ProjectId);
+public sealed record CreateTaskRequest(string? Title, string? Description, string? AssigneeId, DateTime? DueAt, string? Priority, string? RequestedBy, string[]? WatcherIds, string? ProjectId, string? Recurrence = null);
+public sealed record UpdateTaskRequest(string? Title, string? Description, string? AssigneeId, DateTime? DueAt, string? Priority, string? Status, string? ProjectId, string? Recurrence = null);
 public sealed record CreateProjectRequest(string? Name, string? Description, string? Department, DateTime? DueAt);
 public sealed record UpdateProjectRequest(string? Name, string? Description, string? Department, DateTime? DueAt, bool? Archived);
 public sealed record CreateChecklistItemRequest(string? Title);

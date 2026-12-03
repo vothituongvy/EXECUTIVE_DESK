@@ -156,6 +156,7 @@ function EditMemberModal({ member, roles, departments, members, onClose }: { mem
             ))}
           </div>
         </fieldset>
+        {canManageRoles && !isSelf && <ResetPasswordBox member={member} />}
         <div className="modal-actions">
           <button type="button" className="btn" onClick={onClose}>{t("Hủy")}</button>
           <button className="btn primary">{t("Lưu")}</button>
@@ -165,17 +166,47 @@ function EditMemberModal({ member, roles, departments, members, onClose }: { mem
   );
 }
 
+/** Quản trị viên đặt lại mật khẩu: tạo mật khẩu tạm (hiện một lần), người dùng phải đổi khi đăng nhập. */
+function ResetPasswordBox({ member }: { member: Member }) {
+  const { t } = useLanguage();
+  const { client, run, toast } = useDesk();
+  const [result, setResult] = useState<{ temporaryPassword: string; emailed: boolean } | null>(null);
+
+  return (
+    <fieldset className="picker reset-password-box">
+      <legend>{t("Mật khẩu")}</legend>
+      {result ? (
+        <>
+          <p className="hint">{result.emailed ? t("Đã gửi mật khẩu tạm qua email cho thành viên. Mật khẩu tạm (chỉ hiện một lần):") : t("Gửi mật khẩu tạm này cho thành viên qua kênh an toàn (chỉ hiện một lần):")}</p>
+          <div className="copy-box"><code>{result.temporaryPassword}</code>
+            <button type="button" className="btn small" onClick={() => navigator.clipboard.writeText(result.temporaryPassword).then(() => toast(t("Đã sao chép."), "success"))}><Icon name="copy" size={14} /> {t("Sao chép")}</button>
+          </div>
+        </>
+      ) : (
+        <div className="reset-password-row">
+          <span className="hint">{t("Thành viên quên mật khẩu hoặc mất điện thoại xác thực 2 lớp? Tạo mật khẩu tạm; mọi phiên đăng nhập của họ sẽ bị đăng xuất.")}</span>
+          <AsyncButton className="btn small" confirm={`${t("Đặt lại mật khẩu cho")} ${member.name}?`} onClick={async () => {
+            const data = await run(() => client.post<{ temporaryPassword: string; emailed: boolean }>(`/members/${member.id}/reset-password`, {}), "Đã đặt lại mật khẩu.");
+            if (data) setResult(data);
+          }}>{t("Đặt lại mật khẩu")}</AsyncButton>
+        </div>
+      )}
+    </fieldset>
+  );
+}
+
 function InviteModal({ roles, departments, onClose, onDone }: { roles: Role[]; departments: string[]; onClose: () => void; onDone: () => void }) {
   const { t } = useLanguage();
   const { client, run, can, me, toast } = useDesk();
   const orgWide = can("members.create", "organization");
   const [roleIds, setRoleIds] = useState<string[]>(roles.filter((r) => r.key === "employee").map((r) => r.id));
   const [link, setLink] = useState("");
+  const [sentTo, setSentTo] = useState("");
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const result = await run(() => client.post<{ inviteUrl: string }>("/invitations", {
+    const result = await run(() => client.post<{ inviteUrl: string; email: string; emailSent?: boolean }>("/invitations", {
       email: form.get("email"),
       displayName: form.get("displayName"),
       department: orgWide ? form.get("department") : me.department,
@@ -185,6 +216,7 @@ function InviteModal({ roles, departments, onClose, onDone }: { roles: Role[]; d
     }), "Đã tạo lời mời.");
     if (result) {
       setLink(result.inviteUrl);
+      setSentTo(result.emailSent ? result.email : "");
       onDone();
     }
   }
@@ -192,7 +224,9 @@ function InviteModal({ roles, departments, onClose, onDone }: { roles: Role[]; d
   if (link)
     return (
       <Modal title="Lời mời đã sẵn sàng" eyebrow="MỜI THÀNH VIÊN" icon="mail" onClose={onClose}>
-        <p className="muted">{t("Gửi đường dẫn này cho người được mời (hiệu lực 7 ngày, dùng một lần):")}</p>
+        {sentTo
+          ? <p className="muted"><Icon name="check" size={14} /> {t("Đã gửi email mời tới")} <strong>{sentTo}</strong>. {t("Bạn vẫn có thể sao chép đường dẫn dưới đây để gửi qua kênh khác (hiệu lực 7 ngày, dùng một lần):")}</p>
+          : <p className="muted">{t("Gửi đường dẫn này cho người được mời (hiệu lực 7 ngày, dùng một lần):")}</p>}
         <div className="copy-box"><code>{link}</code><button className="btn small" onClick={() => navigator.clipboard.writeText(link).then(() => toast(t("Đã sao chép."), "success"))}><Icon name="copy" size={14} /> {t("Sao chép")}</button></div>
         <div className="modal-actions"><button className="btn primary" onClick={onClose}>{t("Xong")}</button></div>
       </Modal>

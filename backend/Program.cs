@@ -6,6 +6,7 @@ using ExecutiveDesk.Api.Endpoints;
 using ExecutiveDesk.Api.Security;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.IdentityModel.Tokens;
 using MongoDB.Driver;
@@ -31,12 +32,15 @@ if (builder.Configuration.GetValue<bool>("Demo:Enabled") && !builder.Environment
 var jwt = new JwtOptions
 {
     Key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(signingKey)),
-    Lifetime = TimeSpan.FromHours(builder.Configuration.GetValue("Jwt:LifetimeHours", 8))
+    Lifetime = TimeSpan.FromHours(builder.Configuration.GetValue("Jwt:LifetimeHours", 8)),
+    RememberLifetime = TimeSpan.FromDays(builder.Configuration.GetValue("Jwt:RememberDays", 14))
 };
 
 // ── Dịch vụ ──
 builder.Services.AddSingleton(new MongoClient(mongoConnection).GetDatabase(databaseName));
 builder.Services.AddSingleton<DeskDb>();
+builder.Services.AddMemoryCache();
+builder.Services.AddSingleton<SessionGuard>();
 builder.Services.AddSingleton(jwt);
 builder.Services.AddSingleton<PasswordHasher<DeskUser>>();
 builder.Services.AddSingleton<PasswordHasher<PlatformAdmin>>();
@@ -44,9 +48,11 @@ builder.Services.AddSingleton<AccessControl>();
 builder.Services.AddSingleton<AuditWriter>();
 builder.Services.AddSingleton<PushSender>();
 builder.Services.AddSingleton<CloudinaryStorage>();
+builder.Services.AddSingleton<EmailSender>();
 builder.Services.AddSingleton<Notifier>();
 builder.Services.AddHttpClient("Fcm", client => client.Timeout = TimeSpan.FromSeconds(15));
 builder.Services.AddHttpClient("Cloudinary", client => client.Timeout = TimeSpan.FromSeconds(60));
+builder.Services.AddHttpClient("Email", client => client.Timeout = TimeSpan.FromSeconds(15));
 
 var redisConnection = builder.Configuration["Redis:ConnectionString"];
 var signalR = builder.Services.AddSignalR();
@@ -63,9 +69,19 @@ else
     builder.Services.AddSingleton<IPermissionCache, MemoryPermissionCache>();
 }
 
+// Cors:Origins = danh sách domain cố định; Cors:OriginPatterns = mẫu có dấu * (VD: https://executive-desk-*.vercel.app)
+// để cho phép các link xem trước (preview) của Vercel hoặc domain phụ.
+var corsOrigins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>()
+    ?? ["http://localhost:3000", "http://localhost:8081"];
+var corsPatterns = (builder.Configuration.GetSection("Cors:OriginPatterns").Get<string[]>() ?? [])
+    .Where(p => !string.IsNullOrWhiteSpace(p))
+    .Select(p => new System.Text.RegularExpressions.Regex(
+        "^" + System.Text.RegularExpressions.Regex.Escape(p.Trim().TrimEnd('/')).Replace("\\*", "[a-z0-9-]*") + "$",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant))
+    .ToArray();
+var corsExact = corsOrigins.Select(o => o.Trim().TrimEnd('/')).ToHashSet(StringComparer.OrdinalIgnoreCase);
 builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
-    policy.WithOrigins(builder.Configuration.GetSection("Cors:Origins").Get<string[]>()
-            ?? ["http://localhost:3000", "http://localhost:8081"])
+    policy.SetIsOriginAllowed(origin => corsExact.Contains(origin) || corsPatterns.Any(p => p.IsMatch(origin)))
         .AllowAnyHeader()
         .AllowAnyMethod()
         .AllowCredentials()));
@@ -86,6 +102,13 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         };
         options.Events = new JwtBearerEvents
         {
+            // Token cũ (trước khi đổi/đặt lại mật khẩu, bật/tắt 2 lớp) bị từ chối.
+            OnTokenValidated = async context =>
+            {
+                var guard = context.HttpContext.RequestServices.GetRequiredService<SessionGuard>();
+                if (context.Principal is null || !await guard.IsCurrentAsync(context.Principal))
+                    context.Fail("Phiên đăng nhập đã bị thu hồi.");
+            },
             OnMessageReceived = context =>
             {
                 var token = context.Request.Query["access_token"];
@@ -121,11 +144,20 @@ builder.Services.AddRateLimiter(options =>
                 ?? "unknown",
             _ => new FixedWindowRateLimiterOptions { PermitLimit = 8, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
 });
+// Render đứng sau proxy: lấy IP thật của người dùng từ X-Forwarded-For để giới hạn tần suất theo từng người,
+// không phải theo IP của proxy (nếu không, mọi người dùng chung một hạn mức đăng nhập 10 lần/phút).
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.KnownNetworks.Clear();
+    options.KnownProxies.Clear();
+});
 builder.Services.AddOpenApi();
 
 var app = builder.Build();
 if (app.Environment.IsDevelopment()) app.MapOpenApi();
 
+app.UseForwardedHeaders();
 app.UseCors();
 app.UseAuthentication();
 app.UseRateLimiter();
@@ -134,6 +166,7 @@ app.UseAuthorization();
 var db = app.Services.GetRequiredService<DeskDb>();
 await db.EnsureIndexesAsync();
 await DefaultRoleMigrator.UpgradeAsync(db);
+await DataMigrations.ApplyAsync(db, app.Logger);
 
 if (app.Environment.IsDevelopment() && builder.Configuration.GetValue("Demo:Enabled", true))
 {
@@ -154,5 +187,9 @@ app.MapReportEndpoints();
 app.MapAssistantEndpoints();
 app.MapPushEndpoints();
 app.MapDepartmentEndpoints();
+app.MapJobEndpoints();
+app.MapTaskCommentEndpoints();
+app.MapExportEndpoints();
+app.MapTwoFactorEndpoints();
 app.MapHub<OrganizationHub>("/hubs/organization").RequireAuthorization("TenantUser");
 app.Run();

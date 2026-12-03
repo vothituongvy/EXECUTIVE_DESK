@@ -60,6 +60,7 @@ public static class PlatformAdminEndpoints
             if (admin is null || string.IsNullOrEmpty(admin.PasswordHash)
                 || hasher.VerifyHashedPassword(admin, admin.PasswordHash, request.Password) == PasswordVerificationResult.Failed)
                 return Results.Json(new { message = "Email hoặc mật khẩu không đúng." }, statusCode: 401);
+            if (await TwoFactorGate.CheckAdminAsync(db, admin, request.TwoFactorCode) is { } challenge) return challenge;
 
             return Results.Ok(CreateSession(admin, jwt));
         }).AllowAnonymous().RequireRateLimiting("auth");
@@ -125,7 +126,7 @@ public static class PlatformAdminEndpoints
         });
 
         platform.MapPost("/auth/change-password", async (PlatformChangePasswordRequest request,
-            ClaimsPrincipal principal, DeskDb db, PasswordHasher<PlatformAdmin> hasher) =>
+            ClaimsPrincipal principal, DeskDb db, PasswordHasher<PlatformAdmin> hasher, SessionGuard sessions) =>
         {
             var admin = await ActiveAdminAsync(principal, db);
             if (admin is null) return Results.Forbid();
@@ -145,7 +146,8 @@ public static class PlatformAdminEndpoints
             if (updated.MatchedCount == 0)
                 return Results.Conflict(new { message = "Tài khoản đã thay đổi. Hãy thử lại." });
             await WriteAuditAsync(db, admin, "platform_admin.password_changed", admin.Id, "");
-            return Results.Ok(new { message = "Mật khẩu đã được cập nhật." });
+            await sessions.RevokeAdminSessionsAsync(admin.Id);
+            return Results.Ok(new { message = "Mật khẩu đã được cập nhật. Vui lòng đăng nhập lại.", signedOut = true });
         }).RequireRateLimiting("auth");
 
         platform.MapGet("/organizations", async (string? q, string? status, ClaimsPrincipal principal, DeskDb db) =>
@@ -472,7 +474,7 @@ public static class PlatformAdminEndpoints
     }
 
     public sealed record PlatformBootstrapRequest(string? BootstrapToken, string? Email, string? DisplayName, string? Password);
-    public sealed record PlatformLoginRequest(string? Email, string? Password);
+    public sealed record PlatformLoginRequest(string? Email, string? Password, string? TwoFactorCode = null);
     public sealed record PlatformAdminCreateRequest(string? Email, string? DisplayName, string? Password);
     public sealed record PlatformChangePasswordRequest(string? CurrentPassword, string? NewPassword);
     public sealed record PlatformStatusRequest(string? Status, string? Reason);

@@ -1,5 +1,8 @@
 using System.Security.Claims;
+using System.Net;
+using System.Security.Cryptography;
 using ExecutiveDesk.Api.Security;
+using Microsoft.AspNetCore.Identity;
 using MongoDB.Driver;
 using static ExecutiveDesk.Api.Endpoints.Guards;
 
@@ -221,7 +224,7 @@ public static class AdminEndpoints
         });
 
         org.MapPost("/invitations", async (string organizationId, CreateInvitationRequest request, ClaimsPrincipal principal,
-            AccessControl access, DeskDb db, AuditWriter audit, IConfiguration configuration) =>
+            AccessControl access, DeskDb db, AuditWriter audit, IConfiguration configuration, EmailSender mailer) =>
         {
             var ctx = await access.ForRequestAsync(principal, organizationId);
             if (ctx is null) return NotMember();
@@ -264,17 +267,31 @@ public static class AdminEndpoints
             await db.Invitations.InsertOneAsync(invitation);
             await audit.WriteAsync(organizationId, ctx.UserId, "invitation.created", invitation.Id, email);
 
-            // Chưa tích hợp dịch vụ email: trả đường dẫn để người mời gửi thủ công.
-            var webUrl = configuration["App:WebUrl"];
-            if (string.IsNullOrWhiteSpace(webUrl)) webUrl = configuration["Cors:Origins:0"];
-            if (string.IsNullOrWhiteSpace(webUrl)) webUrl = "http://localhost:3000";
+            // Có cấu hình gửi email (Gmail qua Apps Script) thì gửi email mời; luôn trả đường dẫn để người mời có thể gửi thủ công.
+            var inviteUrl = $"{AppLinks.WebUrl(configuration)}/?invite={Uri.EscapeDataString(token)}";
+            var emailSent = false;
+            if (mailer.Enabled)
+            {
+                var organizationName = await db.Organizations.Find(x => x.Id == organizationId)
+                    .Project(x => x.Name).FirstOrDefaultAsync() ?? "tổ chức";
+                var inviterName = (await db.NamesAsync([ctx.UserId])).GetValueOrDefault(ctx.UserId, "");
+                emailSent = await mailer.SendAsync(email, invitation.DisplayName, $"Lời mời tham gia {organizationName} trên Executive Desk",
+                    EmailSender.Layout($"Lời mời tham gia {organizationName}",
+                        $"<p>Chào {WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(invitation.DisplayName) ? email : invitation.DisplayName)},</p>" +
+                        $"<p>{WebUtility.HtmlEncode(inviterName)} mời bạn tham gia <b>{WebUtility.HtmlEncode(organizationName)}</b> trên Executive Desk. Lời mời có hiệu lực 7 ngày.</p>" +
+                        (existingUser is null
+                            ? "<p>Bấm nút bên dưới và đặt mật khẩu (tối thiểu 12 ký tự) để bắt đầu.</p>"
+                            : "<p>Bạn đã có tài khoản: bấm nút bên dưới và nhập mật khẩu hiện tại để tham gia.</p>"),
+                        "Tham gia ngay", inviteUrl));
+            }
             return Results.Created($"/api/organizations/{organizationId}/invitations/{invitation.Id}", new
             {
                 invitation.Id,
                 invitation.Email,
                 invitation.ExpiresAt,
                 existingAccount = existingUser is not null,
-                inviteUrl = $"{webUrl.TrimEnd('/')}/?invite={Uri.EscapeDataString(token)}"
+                inviteUrl,
+                emailSent
             });
         });
 
@@ -387,6 +404,48 @@ public static class AdminEndpoints
             await db.Roles.DeleteOneAsync(x => x.Id == roleId);
             await audit.WriteAsync(organizationId, ctx.UserId, "role.deleted", roleId, role.Name);
             return Results.NoContent();
+        });
+
+        // ───── Đặt lại mật khẩu thành viên (quản trị viên tổ chức) ─────
+        org.MapPost("/members/{userId}/reset-password", async (string organizationId, string userId, ClaimsPrincipal principal,
+            AccessControl access, DeskDb db, AuditWriter audit, PasswordHasher<DeskUser> hasher, SessionGuard sessions,
+            EmailSender mailer, IConfiguration configuration) =>
+        {
+            var ctx = await access.ForRequestAsync(principal, organizationId);
+            if (ctx is null) return NotMember();
+            if (!ctx.Permissions.Has("members.manage", DataScope.Organization))
+                return Denied("Chỉ chủ sở hữu hoặc quản trị viên tổ chức mới đặt lại được mật khẩu.");
+            if (userId == ctx.UserId) return Invalid("Hãy đổi mật khẩu của chính bạn trong Cài đặt.");
+
+            var membership = await db.Memberships.Find(x => x.OrganizationId == organizationId && x.UserId == userId).FirstOrDefaultAsync();
+            if (membership is null) return Results.NotFound(new { message = "Không tìm thấy thành viên." });
+            var ownerRole = await db.Roles.Find(x => x.OrganizationId == organizationId && x.Key == RoleKeys.Owner).FirstOrDefaultAsync();
+            if (ownerRole is not null && membership.RoleIds.Contains(ownerRole.Id) && !ctx.IsOwner)
+                return Denied("Chỉ chủ sở hữu mới đặt lại được mật khẩu của chủ sở hữu khác.");
+            // Tài khoản dùng chung nhiều tổ chức: không để quản trị viên của một tổ chức chiếm quyền tài khoản ở tổ chức khác.
+            if (await db.Memberships.Find(x => x.UserId == userId && x.OrganizationId != organizationId).AnyAsync())
+                return Results.Conflict(new { message = "Người này còn thuộc tổ chức khác nên không đặt lại mật khẩu từ đây được. Hãy hướng dẫn họ dùng \"Quên mật khẩu\" ở màn hình đăng nhập." });
+
+            var user = await db.Users.Find(x => x.Id == userId).FirstOrDefaultAsync();
+            if (user is null) return Results.NotFound(new { message = "Không tìm thấy tài khoản." });
+            var temporary = TemporaryPassword();
+            await db.Users.UpdateOneAsync(x => x.Id == userId, Builders<DeskUser>.Update
+                .Set(x => x.PasswordHash, hasher.HashPassword(user, temporary))
+                .Set(x => x.MustChangePassword, true)
+                // Thường đặt lại vì mất quyền truy cập (kể cả mất điện thoại): tắt 2 lớp để người dùng bật lại.
+                .Set(x => x.TotpEnabled, false)
+                .Set(x => x.TotpSecret, null)
+                .Set(x => x.TotpPendingSecret, null));
+            await sessions.RevokeUserSessionsAsync(userId);
+            await audit.WriteAsync(organizationId, ctx.UserId, "member.password_reset", userId, user.Email);
+
+            var emailed = mailer.Enabled && await mailer.SendAsync(user.Email, user.DisplayName, "Mật khẩu tạm Executive Desk",
+                EmailSender.Layout("Mật khẩu của bạn đã được đặt lại",
+                    $"<p>Chào {WebUtility.HtmlEncode(user.DisplayName)},</p><p>Quản trị viên đã đặt lại mật khẩu Executive Desk của bạn.</p>" +
+                    $"<p>Mật khẩu tạm: <b style=\"font-family:monospace;font-size:16px\">{WebUtility.HtmlEncode(temporary)}</b></p>" +
+                    "<p>Khi đăng nhập, bạn sẽ được yêu cầu đặt mật khẩu mới.</p>",
+                    "Đăng nhập", AppLinks.WebUrl(configuration)));
+            return Results.Ok(new { temporaryPassword = temporary, emailed });
         });
 
         // ───── Nhật ký ─────
@@ -521,4 +580,10 @@ public static class AdminEndpoints
         if (permissions.Length is 0 or > 150) return ("Vai trò cần từ 1 đến 150 quyền.", name, []);
         return (null, name, permissions);
     }
+
+    private const string PasswordAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
+
+    /// <summary>Mật khẩu tạm 14 ký tự, bỏ các ký tự dễ nhầm (0/O, 1/l/I).</summary>
+    private static string TemporaryPassword() =>
+        string.Concat(Enumerable.Range(0, 14).Select(_ => PasswordAlphabet[RandomNumberGenerator.GetInt32(PasswordAlphabet.Length)]));
 }

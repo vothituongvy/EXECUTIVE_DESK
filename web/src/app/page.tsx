@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AuditPage, DepartmentsPage, MembersPage, OverviewPage, RolesPage } from "@/components/admin";
 import { ApprovalsPage } from "@/components/approvals";
 import { DelegationsPage } from "@/components/delegations";
@@ -17,7 +17,7 @@ import { GuidePage } from "@/components/guides";
 import { NotificationSettings, SettingsPage } from "@/components/settings";
 import { Activity, Footer, Header, NavItem, QuickAction, Sidebar } from "@/components/shell";
 import { ErrorBox, Loading } from "@/components/ui";
-import { ApiError, apiUrl, createClient, Home, loadSession, Me, Person, saveSession, Session } from "@/lib/api";
+import { ApiError, apiUrl, createClient, Home, loadSession, Me, Person, publicPost, saveSession, Session, WebLoginResult } from "@/lib/api";
 import { LanguageProvider, useLanguage } from "@/lib/i18n";
 import { can } from "@/lib/permissions";
 import { connectHub } from "@/lib/realtime";
@@ -32,20 +32,25 @@ function SessionApp() {
   const [session, setSession] = useState<Session | null>(null);
   const [ready, setReady] = useState(false);
   const [invite, setInvite] = useState<string | null>(null);
+  const [reset, setReset] = useState<string | null>(null);
 
   useEffect(() => {
     // Đọc phiên và mã mời sau khi mount để tránh lệch HTML giữa server và client.
     const timer = setTimeout(() => {
       setSession(loadSession());
-      setInvite(new URLSearchParams(window.location.search).get("invite"));
+      const params = new URLSearchParams(window.location.search);
+      setInvite(params.get("invite"));
+      setReset(params.get("reset"));
       setReady(true);
     }, 0);
     return () => clearTimeout(timer);
   }, []);
 
   const signIn = useCallback((next: Session) => {
-    saveSession(next);
-    setSession(next);
+    // Chuyển tổ chức giữ nguyên lựa chọn "Ghi nhớ đăng nhập" của phiên hiện tại.
+    const merged = { ...next, remember: next.remember ?? loadSession()?.remember };
+    saveSession(merged);
+    setSession(merged);
     if (window.location.search.includes("invite=")) window.history.replaceState(null, "", "/");
     setInvite(null);
   }, []);
@@ -55,6 +60,8 @@ function SessionApp() {
   }, []);
 
   if (!ready) return null;
+  if (reset) return <LoginScreen onSignedIn={signIn} inviteToken={null} resetToken={reset}
+    onResetDone={() => { window.history.replaceState(null, "", "/"); setReset(null); saveSession(null); setSession(null); }} />;
   if (!session || invite) return <LoginScreen onSignedIn={signIn} inviteToken={invite} />;
   return <Workspace key={`${session.organizationId}:${session.accessToken.slice(-12)}`} session={session} onSession={signIn} onSignOut={signOut} />;
 }
@@ -166,6 +173,7 @@ function Workspace({ session, onSession, onSignOut }: { session: Session; onSess
     const messages: Record<string, (p: Record<string, unknown>) => [string, IconName, Section, keyof NotificationSettings]> = {
       "task.assigned": (p) => [`${t("Bạn được giao việc:")} ${p.title}`, "tasks", "tasks", "tasks"],
       "task.updated": (p) => [`${t("Công việc")} “${p.title}” ${t("vừa được cập nhật")}`, "tasks", "tasks", "tasks"],
+      "task.commented": (p) => [`${p.by} ${t("bình luận trong")} “${p.title}”: ${p.excerpt}`, "tasks", "tasks", "tasks"],
       "meeting.invited": (p) => [`${p.organizer} ${t("mời bạn họp:")} ${p.title}`, "calendar", "meetings", "meetings"],
       "meeting.updated": (p) => [`${t("Cuộc họp")} “${p.title}” ${t("đổi thời gian")}`, "calendar", "meetings", "meetings"],
       "meeting.cancelled": (p) => [`${t("Cuộc họp")} “${p.title}” ${t("đã bị hủy")}`, "calendar", "meetings", "meetings"],
@@ -292,6 +300,8 @@ function Workspace({ session, onSession, onSignOut }: { session: Session; onSess
           <Footer />
         </div>
 
+        {session.mustChangePassword && <ForcePasswordChange session={session} onSession={onSession} onSignOut={signOutAndUnsubscribe} />}
+
         <div className="toasts" aria-live="polite">
           {toasts.map((t) => (
             <div key={t.id} className={`toast ${t.tone}`}>{t.text}</div>
@@ -299,5 +309,58 @@ function Workspace({ session, onSession, onSignOut }: { session: Session; onSess
         </div>
       </div>
     </DeskProvider>
+  );
+}
+
+/** Đang dùng mật khẩu tạm do quản trị viên đặt: bắt đặt mật khẩu riêng trước khi làm việc. */
+function ForcePasswordChange({ session, onSession, onSignOut }: { session: Session; onSession: (s: Session) => void; onSignOut: () => void }) {
+  const { t } = useLanguage();
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    if (next.length < 12) return setError(t("Mật khẩu mới phải có ít nhất 12 ký tự."));
+    if (next !== confirm) return setError(t("Xác nhận mật khẩu mới không khớp."));
+    setBusy(true);
+    try {
+      const client = createClient(session.accessToken, session.organizationId);
+      await client.post("/api/auth/change-password", { currentPassword: current, newPassword: next });
+      try {
+        // Phiên cũ đã bị thu hồi: đăng nhập lại ngay bằng mật khẩu mới.
+        const result = await publicPost<WebLoginResult>("/api/auth/web-login", { email: session.user.email, password: next, remember: session.remember ?? false });
+        if (result.accountType === "organization") onSession({ ...result.session, remember: session.remember });
+        else onSignOut();
+      } catch {
+        onSignOut();
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t("Đã có lỗi xảy ra."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="modal-backdrop">
+      <div className="modal-card" role="dialog" aria-modal="true" aria-labelledby="force-password-title">
+        <div className="modal-head"><div><p className="eyebrow">{t("BẢO MẬT TÀI KHOẢN")}</p><h2 id="force-password-title">{t("Đặt mật khẩu mới")}</h2></div></div>
+        <form className="form" onSubmit={submit}>
+          <p className="muted">{t("Quản trị viên đã đặt lại mật khẩu cho bạn. Hãy nhập mật khẩu tạm vừa nhận và chọn mật khẩu riêng (tối thiểu 12 ký tự).")}</p>
+          <label>{t("Mật khẩu tạm")}<input type="password" value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" required /></label>
+          <label>{t("Mật khẩu mới")}<input type="password" value={next} onChange={(e) => setNext(e.target.value)} autoComplete="new-password" minLength={12} maxLength={256} required /></label>
+          <label>{t("Xác nhận mật khẩu mới")}<input type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" required /></label>
+          {error && <div className="alert error" role="alert"><span>{error}</span></div>}
+          <div className="modal-actions">
+            <button type="button" className="btn" onClick={onSignOut}>{t("Đăng xuất")}</button>
+            <button className="btn primary" disabled={busy}>{busy ? t("Đang lưu…") : t("Lưu mật khẩu")}</button>
+          </div>
+        </form>
+      </div>
+    </div>
   );
 }

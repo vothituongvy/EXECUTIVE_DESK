@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import { Project, TaskItem } from "@/lib/api";
+import { Project, TaskComment, TaskItem } from "@/lib/api";
 import { formatDate, priorityLabels, relativeDue, taskStatusLabels, toLocalInput } from "@/lib/format";
 import { useDesk, useResource } from "./desk-context";
 import { Icon } from "./icons";
@@ -126,6 +126,7 @@ export function NewTaskModal({ onClose, projectId }: { onClose: () => void; proj
       priority: form.get("priority"),
       dueAt: due ? new Date(due).toISOString() : null,
       projectId: form.get("projectId") || null,
+      recurrence: form.get("recurrence") || "none",
     }), t("Đã tạo công việc."));
     setBusy(false);
     if (result !== undefined) onClose();
@@ -165,6 +166,14 @@ export function NewTaskModal({ onClose, projectId }: { onClose: () => void; proj
               {Object.entries(priorityLabels).map(([id, label]) => <option key={id} value={id}>{t(label)}</option>)}
             </select>
           </label>
+          <label>{t("Lặp lại")}
+            <select name="recurrence" defaultValue="none">
+              {Object.entries(recurrenceLabels).map(([id, label]) => <option key={id} value={id}>{t(label)}</option>)}
+            </select>
+            <span className="hint">{t("Khi hoàn thành, việc kỳ sau được tạo tự động.")}</span>
+          </label>
+        </div>
+        <div className="grid-2">
           {me.supports.length > 0 && (
             <label>{t("Giao thay cho")}
               <select name="requestedBy" defaultValue={me.supports[0].id}>
@@ -201,6 +210,7 @@ export function TaskDetailModal({ task, onClose }: { task: TaskItem; onClose: ()
       priority: form.get("priority"),
       dueAt: due ? new Date(due).toISOString() : null,
       projectId: form.get("projectId") || "",
+      recurrence: form.get("recurrence") || "none",
     }), t("Đã lưu thay đổi."));
     if (result !== undefined) onClose();
   }
@@ -219,6 +229,11 @@ export function TaskDetailModal({ task, onClose }: { task: TaskItem; onClose: ()
               </select>
             </label>
           </div>
+          <label>{t("Lặp lại")}
+            <select name="recurrence" defaultValue={task.recurrence ?? "none"}>
+              {Object.entries(recurrenceLabels).map(([id, label]) => <option key={id} value={id}>{t(label)}</option>)}
+            </select>
+          </label>
           {projects.data && (
             <label>{t("Dự án")}
               <select name="projectId" defaultValue={task.projectId ?? ""}>
@@ -242,6 +257,7 @@ export function TaskDetailModal({ task, onClose }: { task: TaskItem; onClose: ()
             {task.projectId && <><dt>{t("Dự án")}</dt><dd>{project?.name ?? t("Dự án")}</dd></>}
             <dt>{t("Hạn")}</dt><dd className={task.overdue ? "overdue" : ""}>{formatDate(task.dueAt, true, language)} · {relativeDue(task.dueAt, task.status === "done", language)}</dd>
             <dt>{t("Ưu tiên")}</dt><dd>{t(priorityLabels[task.priority])}</dd>
+            {task.recurrence && task.recurrence !== "none" && <><dt>{t("Lặp lại")}</dt><dd>{t(recurrenceLabels[task.recurrence])}</dd></>}
           </dl>
           {task.description && <p className="description">{task.description}</p>}
           <TaskChecklist task={task} />
@@ -261,6 +277,7 @@ export function TaskDetailModal({ task, onClose }: { task: TaskItem; onClose: ()
             ))}
           </div>
           {!task.canChangeStatus && <p className="hint"><Icon name="lock" size={13} /> {t("Bạn chỉ xem được công việc này.")}</p>}
+          <TaskComments task={task} />
           <div className="modal-actions">
             {task.canDelete && (
               <AsyncButton className="btn danger" confirm="Xóa công việc này?" onClick={async () => {
@@ -332,6 +349,64 @@ function TaskChecklist({ task }: { task: TaskItem }) {
         </form>
       )}
       {items.length === 0 && !task.canEdit && <p className="hint">{t("Chưa có mục checklist.")}</p>}
+    </section>
+  );
+}
+
+const recurrenceLabels: Record<NonNullable<TaskItem["recurrence"]>, string> = {
+  none: "Không lặp",
+  daily: "Hằng ngày",
+  weekly: "Hằng tuần",
+  monthly: "Hằng tháng",
+};
+
+/** Bình luận trong công việc: mọi người xem được việc đều trao đổi được; người liên quan nhận thông báo. */
+function TaskComments({ task }: { task: TaskItem }) {
+  const { client, run } = useDesk();
+  const { language, t } = useLanguage();
+  const comments = useResource(() => client.get<TaskComment[]>(`/tasks/${task.id}/comments`), [task.id]);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function send(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!text.trim()) return;
+    setBusy(true);
+    const ok = await run(async () => { await client.post(`/tasks/${task.id}/comments`, { body: text }); return true; });
+    setBusy(false);
+    if (ok) {
+      setText("");
+      comments.reload();
+    }
+  }
+
+  return (
+    <section className="task-comments">
+      <h3>{t("Bình luận")} {comments.data && comments.data.length > 0 && <span className="hint">({comments.data.length})</span>}</h3>
+      {comments.error && <ErrorBox message={comments.error} onRetry={comments.reload} />}
+      {comments.data && comments.data.length === 0 && <p className="hint">{t("Chưa có bình luận. Trao đổi về công việc ngay tại đây.")}</p>}
+      <ul className="comment-list">
+        {(comments.data ?? []).map((comment, index) => (
+          <li key={comment.id} className="comment">
+            <Avatar name={comment.authorName} index={index} size="sm" />
+            <div>
+              <div className="comment-meta"><strong>{comment.authorName}</strong> <span className="hint">{formatDate(comment.createdAt, true, language)}</span>
+                {comment.canDelete && (
+                  <button type="button" className="link-btn comment-delete" onClick={async () => {
+                    const ok = await run(async () => { await client.del(`/tasks/${task.id}/comments/${comment.id}`); return true; });
+                    if (ok) comments.reload();
+                  }}>{t("Xóa")}</button>
+                )}
+              </div>
+              <p>{comment.body}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
+      <form className="comment-form" onSubmit={send}>
+        <textarea value={text} onChange={(e) => setText(e.target.value)} rows={2} maxLength={2000} placeholder={t("Viết bình luận…")} aria-label={t("Viết bình luận…")} />
+        <button className="btn primary small" disabled={busy || !text.trim()}>{busy ? t("Đang gửi…") : t("Gửi")}</button>
+      </form>
     </section>
   );
 }

@@ -111,7 +111,9 @@ public static class PermissionCatalog
         "calendar.view:own",
         "approvals.view:own", "approvals.create:own",
         "notifications.view:own",
-        "delegations.view:own"
+        "delegations.view:own",
+        // Trợ lý nội bộ chỉ trả dữ liệu người dùng được xem, nên mở cho mọi thành viên.
+        "ai.view"
     ];
 }
 
@@ -185,12 +187,27 @@ public static class DefaultRoles
         "audit.view", "delegations.view", "delegations.manage", "settings.view", "settings.manage"
     ];
 
+    /// <summary>Owner thường cũng là người dùng chính ở tổ chức nhỏ: có toàn quyền nghiệp vụ trong tổ chức.</summary>
+    public static readonly string[] OwnerBusiness =
+    [
+        "dashboard.view",
+        "tasks.view", "tasks.create", "tasks.update", "tasks.assign", "tasks.delete",
+        "meetings.view", "meetings.create", "meetings.update", "meetings.delete",
+        "approvals.view", "approvals.create", "approvals.approve", "approvals.reject",
+        "decisions.view", "decisions.create",
+        "documents.view", "documents.create", "documents.update", "documents.delete",
+        "reports.view", "reports.export",
+        "calendar.view", "calendar.manage", "ai.view"
+    ];
+
+    public static string[] OwnerPermissions => [.. OrgAdministration, "members.delete", "settings.delete", .. OwnerBusiness];
+
     public static DeskRole[] Create(string organizationId) =>
     [
         // ── Quản trị tổ chức: cấu hình, KHÔNG mặc định đọc dữ liệu nghiệp vụ ──
         Role(organizationId, RoleKeys.Owner, "Organization Owner", "organization",
-            "Chủ sở hữu tài khoản tổ chức: toàn quyền cấu hình, chỉ định quản trị viên. Không mặc nhiên xem dữ liệu nghiệp vụ.",
-            [.. OrgAdministration, "members.delete", "settings.delete"]),
+            "Chủ sở hữu tổ chức: toàn quyền cấu hình, chỉ định quản trị viên và toàn quyền nghiệp vụ trong tổ chức.",
+            OwnerPermissions),
         Role(organizationId, RoleKeys.OrgAdmin, "Organization Admin", "organization",
             "Quản lý thành viên, phòng ban, vai trò, quy trình và cấu hình của tổ chức.",
             OrgAdministration),
@@ -208,7 +225,8 @@ public static class DefaultRoles
              "tasks.view:department", "tasks.create:department", "tasks.update:department", "tasks.assign:department", "tasks.delete:department",
              "meetings.view:department", "meetings.create:department", "meetings.update:department",
              "approvals.view:department", "approvals.approve:department", "approvals.reject:department",
-             "documents.view:department", "reports.view:department", "reports.export:department"]),
+             "documents.view:department", "documents.create:department", "documents.update:department",
+             "reports.view:department", "reports.export:department"]),
         Role(organizationId, RoleKeys.TeamLeader, "Team Leader", "department",
             "Trưởng nhóm: phân công và theo dõi tiến độ trong phòng ban.",
             ["tasks.view:department", "tasks.create:department", "tasks.update:department", "tasks.assign:department",
@@ -221,7 +239,8 @@ public static class DefaultRoles
              "tasks.view", "tasks.create", "tasks.update", "tasks.assign",
              "meetings.view", "meetings.create", "meetings.update",
              "approvals.view", "approvals.approve", "approvals.reject",
-             "decisions.view", "decisions.create", "documents.view", "reports.view", "reports.export",
+             "decisions.view", "decisions.create", "documents.view", "documents.create", "documents.update",
+             "reports.view", "reports.export",
              "partners.view", "trips.view", "calendar.view:own", "calendar.manage:own", "ai.view"]),
         Role(organizationId, RoleKeys.Deputy, "Deputy Director", "business",
             "Phó giám đốc: điều hành các phòng ban phụ trách; duyệt thay khi được ủy quyền.",
@@ -229,7 +248,7 @@ public static class DefaultRoles
              "tasks.view:department", "tasks.create:department", "tasks.update:department", "tasks.assign:department",
              "meetings.view", "meetings.create:department",
              "approvals.view:department", "approvals.approve:department", "approvals.reject:department",
-             "decisions.view:department", "documents.view:department", "reports.view:department"]),
+             "decisions.view:department", "documents.view:department", "documents.create:department", "reports.view:department"]),
         Role(organizationId, RoleKeys.Assistant, "Executive Assistant", "business",
             "Trợ lý điều hành: quản lý lịch, chuyển chỉ đạo thành việc, theo dõi cam kết của lãnh đạo mình hỗ trợ.",
             ["dashboard.view:assigned",
@@ -249,7 +268,7 @@ public static class DefaultRoles
             ["documents.view:assigned", "documents.create:assigned", "reports.view:own", "meetings.create:own"]),
         Role(organizationId, RoleKeys.Employee, "Employee", "business",
             "Nhân viên: nhận việc, cập nhật tiến độ, tham gia họp, gửi đề xuất.",
-            ["documents.view:assigned"]),
+            ["documents.view:assigned", "documents.create:own"]),
         Role(organizationId, RoleKeys.Guest, "Guest", "business",
             "Khách/đối tác: chỉ xem lịch họp và tài liệu được mời.",
             ["meetings.view:assigned", "documents.view:assigned"])

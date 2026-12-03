@@ -24,8 +24,9 @@ public static class AuthEndpoints
             if (user is null || string.IsNullOrEmpty(user.PasswordHash)
                 || hasher.VerifyHashedPassword(user, user.PasswordHash, request.Password) == PasswordVerificationResult.Failed)
                 return Results.Json(new { message = "Email hoặc mật khẩu không đúng." }, statusCode: 401);
+            if (await TwoFactorGate.CheckUserAsync(db, user, request.TwoFactorCode) is { } challenge) return challenge;
 
-            return await IssueSessionAsync(db, jwt, user, request.OrganizationId);
+            return await IssueSessionAsync(db, jwt, user, request.OrganizationId, remember: request.Remember == true);
         }).AllowAnonymous().RequireRateLimiting("auth");
 
         // Web tự định tuyến đến không gian phù hợp sau khi kiểm tra email/mật khẩu.
@@ -42,6 +43,8 @@ public static class AuthEndpoints
                 if (platformAdmin.Status != "active" || string.IsNullOrEmpty(platformAdmin.PasswordHash)
                     || adminHasher.VerifyHashedPassword(platformAdmin, platformAdmin.PasswordHash, request.Password) == PasswordVerificationResult.Failed)
                     return Results.Json(new { message = "Email hoặc mật khẩu không đúng." }, statusCode: 401);
+                if (await TwoFactorGate.CheckAdminAsync(db, platformAdmin, request.TwoFactorCode) is { } adminChallenge)
+                    return adminChallenge;
 
                 var platformSession = new
                 {
@@ -64,12 +67,13 @@ public static class AuthEndpoints
             if (user is null || string.IsNullOrEmpty(user.PasswordHash)
                 || userHasher.VerifyHashedPassword(user, user.PasswordHash, request.Password) == PasswordVerificationResult.Failed)
                 return Results.Json(new { message = "Email hoặc mật khẩu không đúng." }, statusCode: 401);
+            if (await TwoFactorGate.CheckUserAsync(db, user, request.TwoFactorCode) is { } challenge) return challenge;
 
-            return await IssueSessionAsync(db, jwt, user, request.OrganizationId, webLogin: true);
+            return await IssueSessionAsync(db, jwt, user, request.OrganizationId, webLogin: true, remember: request.Remember == true);
         }).AllowAnonymous().RequireRateLimiting("auth");
 
         app.MapPost("/api/auth/change-password", async (ChangePasswordRequest request, ClaimsPrincipal principal,
-            DeskDb db, PasswordHasher<DeskUser> hasher) =>
+            DeskDb db, PasswordHasher<DeskUser> hasher, SessionGuard sessions) =>
         {
             var userId = principal.GetUserId();
             if (userId is null) return Results.Unauthorized();
@@ -88,12 +92,70 @@ public static class AuthEndpoints
 
             var updated = await db.Users.UpdateOneAsync(
                 x => x.Id == userId && x.PasswordHash == user.PasswordHash,
-                Builders<DeskUser>.Update.Set(x => x.PasswordHash, hasher.HashPassword(user, request.NewPassword)));
+                Builders<DeskUser>.Update
+                    .Set(x => x.PasswordHash, hasher.HashPassword(user, request.NewPassword))
+                    .Set(x => x.MustChangePassword, false));
             if (updated.MatchedCount == 0)
                 return Results.Conflict(new { message = "Mật khẩu đã thay đổi. Hãy thử lại." });
+            // Đăng xuất mọi phiên đang mở (kể cả phiên hiện tại) để kẻ gian không dùng tiếp token cũ.
+            await sessions.RevokeUserSessionsAsync(user.Id);
 
-            return Results.Ok(new { message = "Mật khẩu đã được cập nhật." });
+            return Results.Ok(new { message = "Mật khẩu đã được cập nhật. Vui lòng đăng nhập lại.", signedOut = true });
         }).RequireAuthorization("TenantUser").RequireRateLimiting("auth");
+
+        // Quên mật khẩu: gửi liên kết đặt lại qua email. Luôn trả cùng một thông báo để không lộ email nào tồn tại.
+        app.MapPost("/api/auth/forgot-password", async (ForgotPasswordRequest request, DeskDb db, EmailSender email,
+            IConfiguration configuration) =>
+        {
+            if (!email.Enabled)
+                return Results.Json(new { message = "Hệ thống chưa cấu hình gửi email. Hãy nhờ quản trị viên tổ chức đặt lại mật khẩu cho bạn." },
+                    statusCode: StatusCodes.Status503ServiceUnavailable);
+            var address = request.Email?.Trim().ToLowerInvariant();
+            const string reply = "Nếu email có trong hệ thống, liên kết đặt lại mật khẩu đã được gửi. Hãy kiểm tra hộp thư (cả mục Spam).";
+            if (string.IsNullOrWhiteSpace(address) || address.Length > 254) return Results.Ok(new { message = reply });
+
+            var user = await db.Users.Find(x => x.Email == address).FirstOrDefaultAsync();
+            if (user is null) return Results.Ok(new { message = reply });
+
+            var token = Tokens.NewToken();
+            await db.PasswordResets.InsertOneAsync(new PasswordReset
+            {
+                UserId = user.Id,
+                TokenHash = Tokens.Hash(token),
+                ExpiresAt = DateTime.UtcNow.AddMinutes(30)
+            });
+            var link = $"{AppLinks.WebUrl(configuration)}/?reset={Uri.EscapeDataString(token)}";
+            await email.SendAsync(user.Email, user.DisplayName, "Đặt lại mật khẩu Executive Desk",
+                EmailSender.Layout("Đặt lại mật khẩu",
+                    $"<p>Chào {System.Net.WebUtility.HtmlEncode(user.DisplayName)},</p><p>Có yêu cầu đặt lại mật khẩu cho tài khoản Executive Desk của bạn. Liên kết có hiệu lực trong 30 phút.</p><p>Nếu bạn không yêu cầu, hãy bỏ qua email này.</p>",
+                    "Đặt mật khẩu mới", link));
+            return Results.Ok(new { message = reply });
+        }).AllowAnonymous().RequireRateLimiting("auth");
+
+        app.MapPost("/api/auth/reset-password", async (ResetPasswordRequest request, DeskDb db,
+            PasswordHasher<DeskUser> hasher, SessionGuard sessions) =>
+        {
+            if (string.IsNullOrWhiteSpace(request.Token) || string.IsNullOrWhiteSpace(request.NewPassword))
+                return Results.BadRequest(new { message = "Thiếu mã đặt lại hoặc mật khẩu mới." });
+            if (request.NewPassword.Length is < 12 or > 256)
+                return Results.BadRequest(new { message = "Mật khẩu mới cần từ 12 đến 256 ký tự." });
+            var hash = Tokens.Hash(request.Token.Trim());
+            var reset = await db.PasswordResets.Find(x => x.TokenHash == hash).FirstOrDefaultAsync();
+            if (reset is null || reset.UsedAt is not null || reset.ExpiresAt <= DateTime.UtcNow)
+                return Results.BadRequest(new { message = "Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn. Hãy yêu cầu lại." });
+            var claimed = await db.PasswordResets.UpdateOneAsync(x => x.Id == reset.Id && x.UsedAt == null,
+                Builders<PasswordReset>.Update.Set(x => x.UsedAt, DateTime.UtcNow));
+            if (claimed.ModifiedCount == 0)
+                return Results.BadRequest(new { message = "Liên kết đặt lại mật khẩu đã được dùng." });
+
+            var user = await db.Users.Find(x => x.Id == reset.UserId).FirstOrDefaultAsync();
+            if (user is null) return Results.BadRequest(new { message = "Tài khoản không còn tồn tại." });
+            await db.Users.UpdateOneAsync(x => x.Id == user.Id, Builders<DeskUser>.Update
+                .Set(x => x.PasswordHash, hasher.HashPassword(user, request.NewPassword))
+                .Set(x => x.MustChangePassword, false));
+            await sessions.RevokeUserSessionsAsync(user.Id);
+            return Results.Ok(new { message = "Đã đặt mật khẩu mới. Hãy đăng nhập bằng mật khẩu mới." });
+        }).AllowAnonymous().RequireRateLimiting("auth");
 
         app.MapPost("/api/auth/switch-organization", async (SwitchOrganizationRequest request, ClaimsPrincipal principal, DeskDb db, JwtOptions jwt) =>
         {
@@ -101,7 +163,8 @@ public static class AuthEndpoints
             if (userId is null || string.IsNullOrWhiteSpace(request.OrganizationId)) return Results.BadRequest();
             var user = await db.Users.Find(x => x.Id == userId).FirstOrDefaultAsync();
             if (user is null) return Results.Unauthorized();
-            return await IssueSessionAsync(db, jwt, user, request.OrganizationId, strict: true);
+            return await IssueSessionAsync(db, jwt, user, request.OrganizationId, strict: true,
+                remember: principal.HasClaim(SessionGuard.RememberClaim, "1"));
         }).RequireAuthorization("TenantUser");
 
         app.MapGet("/api/organizations", async (ClaimsPrincipal principal, DeskDb db) =>
@@ -264,7 +327,7 @@ public static class AuthEndpoints
     }
 
     private static async Task<IResult> IssueSessionAsync(DeskDb db, JwtOptions jwt, DeskUser user,
-        string? organizationId, bool strict = false, bool webLogin = false)
+        string? organizationId, bool strict = false, bool webLogin = false, bool remember = false)
     {
         var organizations = await OrganizationsOfAsync(db, user.Id);
         if (organizations.Length == 0)
@@ -281,12 +344,14 @@ public static class AuthEndpoints
             await db.Users.UpdateOneAsync(x => x.Id == user.Id, Builders<DeskUser>.Update.Set(x => x.LastOrganizationId, chosen));
 
         var session = new OrganizationSession(
-            TokenFactory.Create(user, chosen, jwt),
+            TokenFactory.Create(user, chosen, jwt, remember),
             "Bearer",
-            (int)jwt.Lifetime.TotalSeconds,
+            (int)(remember ? jwt.RememberLifetime : jwt.Lifetime).TotalSeconds,
             new SessionUser(user.Id, user.DisplayName, user.Email),
             chosen,
-            organizations);
+            organizations,
+            user.MustChangePassword,
+            remember);
         if (webLogin) return Results.Ok(new WebLoginResult("organization", session));
         return Results.Ok(session);
     }
@@ -298,6 +363,8 @@ public static class AuthEndpoints
         int ExpiresIn,
         SessionUser User,
         string OrganizationId,
-        OrgSummary[] Organizations);
+        OrgSummary[] Organizations,
+        bool MustChangePassword = false,
+        bool Remember = false);
     public sealed record WebLoginResult(string AccountType, object Session);
 }

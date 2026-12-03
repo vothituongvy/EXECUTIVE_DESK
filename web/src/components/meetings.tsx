@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import { Meeting } from "@/lib/api";
+import { Meeting, saveBlob } from "@/lib/api";
 import { formatTime, toLocalInput } from "@/lib/format";
 import { useLanguage } from "@/lib/i18n";
 import { useDesk, useResource } from "./desk-context";
@@ -35,7 +35,7 @@ function dayKey(value: string, language: "vi" | "en") {
 
 export function MeetingsPage({ openNew = false }: { openNew?: boolean }) {
   const { t, language } = useLanguage();
-  const { client } = useDesk();
+  const { client, run } = useDesk();
   const [weekOffset, setWeekOffset] = useState(0);
   const [creating, setCreating] = useState(openNew);
   const [selected, setSelected] = useState<Meeting | null>(null);
@@ -71,6 +71,10 @@ export function MeetingsPage({ openNew = false }: { openNew?: boolean }) {
               <button onClick={() => setWeekOffset(0)} className={weekOffset === 0 ? "active" : ""}>{t("Tuần này")}</button>
               <button onClick={() => setWeekOffset((w) => w + 1)} aria-label={t("Tuần sau")}><Icon name="chevronRight" /></button>
             </div>
+            <AsyncButton className="btn" onClick={() => run(async () => {
+              saveBlob(await client.download("/meetings/export.ics?days=90"), "lich-hop-executive-desk.ics");
+              return true;
+            }, "Đã tải lịch họp. Mở tệp .ics để thêm vào Google Calendar hoặc Outlook.")}><Icon name="download" size={16} /> {t("Xuất lịch (.ics)")}</AsyncButton>
             {meetings.data?.canCreate && <button className="btn primary" onClick={() => setCreating(true)}><Icon name="plus" /> {t("Đặt lịch họp")}</button>}
           </>
         }

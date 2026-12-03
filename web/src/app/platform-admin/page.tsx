@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { Icon, IconName } from "@/components/icons";
 import { AdministratorsPanel, CreateOrganizationPanel, OverviewPanel, PasswordPanel } from "@/components/platform-admin/panels";
 import { Footer } from "@/components/shell";
+import { TwoFactorPanel } from "@/components/two-factor";
 import { Avatar, SearchInput } from "@/components/ui";
 import { ApiError, createPlatformClient, loadPlatformSession, PlatformAdminInfo, PlatformAuditEntry, PlatformOrganization, PlatformOverview, PlatformSession, savePlatformSession } from "@/lib/api";
 import { LanguageProvider, useLanguage } from "@/lib/i18n";
@@ -225,8 +226,9 @@ function PlatformConsole({ session, onSignOut }: { session: PlatformSession; onS
     setNotice("");
     try {
       await client.post("/api/platform/auth/change-password", data);
-      setNotice(t("Mật khẩu đã được cập nhật."));
-      await loadAudit();
+      setNotice(t("Mật khẩu đã được cập nhật. Vui lòng đăng nhập lại."));
+      // Máy chủ đã thu hồi mọi phiên của tài khoản này.
+      window.setTimeout(onSignOut, 1500);
       return true;
     } catch (cause) {
       handleError(cause);
@@ -429,7 +431,13 @@ function PlatformConsole({ session, onSignOut }: { session: PlatformSession; onS
             )}
           </section>
         )}
-        {tab === "account" && <PasswordPanel onChangePassword={changeMyPassword} />}
+        {tab === "account" && <>
+          <PasswordPanel onChangePassword={changeMyPassword} />
+          <section className="card platform-panel platform-two-factor">
+            <div className="platform-panel-heading"><div><h2>{t("Xác thực 2 lớp")}</h2><p>{t("Bắt buộc nên bật cho tài khoản quản trị nền tảng.")}</p></div></div>
+            <div className="platform-two-factor-body"><TwoFactorPanel client={client} basePath="/api/platform/me/two-factor" /></div>
+          </section>
+        </>}
           </div>
           </div>
         </main>

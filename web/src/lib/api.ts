@@ -9,6 +9,10 @@ export type Session = {
   organizationId: string;
   organizations: OrgSummary[];
   user: { id: string; name: string; email: string };
+  /** Đang dùng mật khẩu tạm do quản trị viên đặt: phải đổi trước khi làm việc. */
+  mustChangePassword?: boolean;
+  /** "Ghi nhớ đăng nhập": lưu phiên trong localStorage thay vì sessionStorage. */
+  remember?: boolean;
 };
 
 export type PlatformAdminInfo = {
@@ -110,7 +114,10 @@ export type TaskItem = {
   canEdit: boolean;
   canReassign: boolean;
   canDelete: boolean;
+  recurrence?: "none" | "daily" | "weekly" | "monthly";
 };
+
+export type TaskComment = { id: string; body: string; authorId: string; authorName: string; createdAt: string; canDelete: boolean };
 
 export type DocumentItem = {
   id: string;
@@ -259,9 +266,11 @@ export type Invitation = { id: string; email: string; displayName: string; depar
 
 export class ApiError extends Error {
   status: number;
-  constructor(message: string, status: number) {
+  details: Record<string, unknown> | null;
+  constructor(message: string, status: number, details: Record<string, unknown> | null = null) {
     super(message);
     this.status = status;
+    this.details = details;
   }
 }
 
@@ -274,7 +283,7 @@ async function parse<T>(response: Response): Promise<T> {
       : response.status === 403 ? "Bạn không có quyền thực hiện thao tác này."
       : response.status === 429 ? "Bạn thao tác quá nhanh, vui lòng thử lại sau ít phút."
       : `Yêu cầu thất bại (${response.status}).`;
-    throw new ApiError(body?.message ?? body?.title ?? fallback, response.status);
+    throw new ApiError(body?.message ?? body?.title ?? fallback, response.status, body && typeof body === "object" ? body : null);
   }
   return body as T;
 }
@@ -350,15 +359,15 @@ export function createPlatformClient(token: string) {
 
 export type Client = ReturnType<typeof createClient>;
 
-// Lưu phiên trong sessionStorage: giữ đăng nhập khi tải lại trang nhưng tự xóa khi đóng tab.
-// Production nên chuyển sang cookie HttpOnly + refresh token.
+// Mặc định lưu phiên trong sessionStorage (tự xóa khi đóng tab). Khi chọn "Ghi nhớ đăng nhập",
+// phiên lưu trong localStorage và token có thời hạn dài hơn; đổi mật khẩu sẽ thu hồi mọi phiên.
 const sessionKey = "executive-desk.session";
 const platformSessionKey = "executive-desk.platform-admin-session";
 
 export function loadSession(): Session | null {
   if (typeof window === "undefined") return null;
   try {
-    const raw = window.sessionStorage.getItem(sessionKey);
+    const raw = window.sessionStorage.getItem(sessionKey) ?? window.localStorage.getItem(sessionKey);
     return raw ? (JSON.parse(raw) as Session) : null;
   } catch {
     return null;
@@ -367,8 +376,9 @@ export function loadSession(): Session | null {
 
 export function saveSession(session: Session | null) {
   try {
-    if (session) window.sessionStorage.setItem(sessionKey, JSON.stringify(session));
-    else window.sessionStorage.removeItem(sessionKey);
+    window.sessionStorage.removeItem(sessionKey);
+    window.localStorage.removeItem(sessionKey);
+    if (session) (session.remember ? window.localStorage : window.sessionStorage).setItem(sessionKey, JSON.stringify(session));
   } catch {
     // Trình duyệt chặn storage: vẫn dùng được trong phiên hiện tại.
   }
@@ -404,3 +414,13 @@ export type Department = {
 };
 
 export type DepartmentList = { canCreate: boolean; canUpdate: boolean; canDelete: boolean; departments: Department[] };
+
+/** Lưu một tệp (Blob) tải từ API về máy người dùng. */
+export function saveBlob(blob: Blob, fileName: string) {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = fileName;
+  anchor.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

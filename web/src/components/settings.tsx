@@ -5,6 +5,8 @@ import { useDesk } from "./desk-context";
 import { Icon } from "./icons";
 import { LanguageSwitch, useLanguage } from "@/lib/i18n";
 import { currentPushState, disablePush, enablePush, PushState } from "@/lib/push";
+import { saveSession } from "@/lib/api";
+import { TwoFactorPanel } from "./two-factor";
 import { Card, PageHeader } from "./ui";
 
 export type NotificationSettings = { tasks: boolean; meetings: boolean; approvals: boolean; delegations: boolean };
@@ -46,6 +48,7 @@ export function SettingsPage({ notificationSettings, onNotificationSettingsChang
         <Card icon="key" tone="gray" title={t("Đổi mật khẩu")} subtitle={t("Cập nhật mật khẩu đăng nhập cho tài khoản của bạn.")}>
           <PasswordForm />
         </Card>
+        <TwoFactorCard />
       </div>
     </>
   );
@@ -76,13 +79,15 @@ function PasswordForm() {
     setBusy(true);
     try {
       const result = await run(
-        () => client.post<{ message: string }>("/api/auth/change-password", { currentPassword, newPassword }),
-        "Mật khẩu đã được cập nhật.",
+        () => client.post<{ message: string; signedOut?: boolean }>("/api/auth/change-password", { currentPassword, newPassword }),
+        "Mật khẩu đã được cập nhật. Vui lòng đăng nhập lại.",
       );
       if (result) {
         setCurrentPassword("");
         setNewPassword("");
         setConfirmation("");
+        // Máy chủ đã thu hồi mọi phiên (kể cả phiên này): đưa về màn hình đăng nhập.
+        if (result.signedOut) window.setTimeout(() => { saveSession(null); window.location.reload(); }, 1500);
       }
     } finally {
       setBusy(false);
@@ -147,6 +152,16 @@ function PushCard({ notificationSettings }: { notificationSettings: Notification
           </button>
         )}
       </div>
+    </Card>
+  );
+}
+
+function TwoFactorCard() {
+  const { client } = useDesk();
+  const { t } = useLanguage();
+  return (
+    <Card icon="shield" tone="green" title={t("Xác thực 2 lớp")}>
+      <TwoFactorPanel client={client} basePath="/api/me/two-factor" />
     </Card>
   );
 }

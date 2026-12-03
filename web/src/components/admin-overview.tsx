@@ -1,16 +1,17 @@
 "use client";
 
-import { Overview } from "@/lib/api";
+import { Overview, saveBlob } from "@/lib/api";
 import { useLanguage } from "@/lib/i18n";
 import { useDesk, useResource } from "./desk-context";
 import type { Section } from "./home";
-import { Card, Empty, ErrorBox, Loading, PageHeader, StatCard } from "./ui";
+import { AsyncButton, Card, Empty, ErrorBox, Loading, PageHeader, StatCard } from "./ui";
+import { Icon } from "./icons";
 
 // ═════════════ TỔNG QUAN TỔ CHỨC ═════════════
 
 export function OverviewPage({ navigate }: { navigate: (section: Section) => void }) {
   const { t, language } = useLanguage();
-  const { client, me } = useDesk();
+  const { client, me, run } = useDesk();
   const overview = useResource(() => client.get<Overview>("/overview"), []);
   if (overview.loading && !overview.data) return <Loading />;
   if (overview.error || !overview.data) return <ErrorBox message={overview.error ?? "Không tải được dữ liệu."} onRetry={overview.reload} />;
@@ -28,6 +29,13 @@ export function OverviewPage({ navigate }: { navigate: (section: Section) => voi
         tone="gray"
         title={`${t("Tổng quan")} ${o.scope === "department" ? `${t("phòng")} ${t(me.department)}` : t(me.organizationName)}`}
         description="Tình trạng thành viên, vai trò và quyền truy cập. Nội dung công việc, phê duyệt của người dùng không hiển thị ở khu vực quản trị."
+        actions={me.isOwner && (
+          <AsyncButton className="btn" onClick={() => run(async () => {
+            const stamp = new Date().toISOString().slice(0, 10);
+            saveBlob(await client.download("/export/backup"), `executive-desk-backup-${stamp}.json`);
+            return true;
+          }, "Đã tải bản sao lưu. Hãy cất tệp ở nơi an toàn.")}><Icon name="download" size={16} /> {t("Tải bản sao lưu (JSON)")}</AsyncButton>
+        )}
       />
       <div className="stats">
         <StatCard icon="users" tone="blue" label="Thành viên hoạt động" value={o.memberCount} hint={`${o.guestCount} ${language === "en" ? o.guestCount === 1 ? "guest" : "guests" : "khách"}`} onClick={() => navigate("members")} />

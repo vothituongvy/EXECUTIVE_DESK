@@ -28,9 +28,16 @@ public sealed class DeskDb(IMongoDatabase database)
     public IMongoCollection<DeskApproval> Approvals => database.GetCollection<DeskApproval>("approvals");
     public IMongoCollection<PushToken> PushTokens => database.GetCollection<PushToken>("push_tokens");
     public IMongoCollection<DeskDepartment> Departments => database.GetCollection<DeskDepartment>("departments");
+    public IMongoCollection<AppliedMigration> Migrations => database.GetCollection<AppliedMigration>("migrations");
+    public IMongoCollection<PasswordReset> PasswordResets => database.GetCollection<PasswordReset>("password_resets");
+    public IMongoCollection<DeskTaskComment> TaskComments => database.GetCollection<DeskTaskComment>("task_comments");
 
     public async Task EnsureIndexesAsync()
     {
+        await TaskComments.Indexes.CreateOneAsync(new CreateIndexModel<DeskTaskComment>(
+            Builders<DeskTaskComment>.IndexKeys.Ascending(x => x.OrganizationId).Ascending(x => x.TaskId).Ascending(x => x.CreatedAt)));
+        await PasswordResets.Indexes.CreateOneAsync(new CreateIndexModel<PasswordReset>(
+            Builders<PasswordReset>.IndexKeys.Ascending(x => x.TokenHash), new CreateIndexOptions { Unique = true }));
         await Departments.Indexes.CreateOneAsync(new CreateIndexModel<DeskDepartment>(
             Builders<DeskDepartment>.IndexKeys.Ascending(x => x.OrganizationId).Ascending(x => x.Name)));
         await PushTokens.Indexes.CreateOneAsync(new CreateIndexModel<PushToken>(
@@ -98,6 +105,8 @@ public sealed class JwtOptions
 {
     public required SymmetricSecurityKey Key { get; init; }
     public TimeSpan Lifetime { get; init; } = TimeSpan.FromHours(8);
+    /// <summary>Thời hạn phiên khi chọn "Ghi nhớ đăng nhập".</summary>
+    public TimeSpan RememberLifetime { get; init; } = TimeSpan.FromDays(14);
 }
 
 public static class TokenFactory
@@ -105,20 +114,22 @@ public static class TokenFactory
     public const string Issuer = "executive-desk";
     public const string Audience = "executive-desk-client";
 
-    public static string Create(DeskUser user, string organizationId, JwtOptions options)
+    public static string Create(DeskUser user, string organizationId, JwtOptions options, bool remember = false)
     {
-        var claims = new[]
+        var claims = new List<Claim>
         {
-            new Claim(JwtRegisteredClaimNames.Sub, user.Id),
-            new Claim(JwtRegisteredClaimNames.Email, user.Email),
-            new Claim(JwtRegisteredClaimNames.Name, user.DisplayName),
-            new Claim("org", organizationId)
+            new(JwtRegisteredClaimNames.Sub, user.Id),
+            new(JwtRegisteredClaimNames.Email, user.Email),
+            new(JwtRegisteredClaimNames.Name, user.DisplayName),
+            new("org", organizationId),
+            new(SessionGuard.VersionClaim, user.TokenVersion.ToString())
         };
+        if (remember) claims.Add(new Claim(SessionGuard.RememberClaim, "1"));
         var token = new JwtSecurityToken(
             issuer: Issuer,
             audience: Audience,
             claims: claims,
-            expires: DateTime.UtcNow.Add(options.Lifetime),
+            expires: DateTime.UtcNow.Add(remember ? options.RememberLifetime : options.Lifetime),
             signingCredentials: new SigningCredentials(options.Key, SecurityAlgorithms.HmacSha256));
         return new JwtSecurityTokenHandler().WriteToken(token);
     }
@@ -136,7 +147,8 @@ public static class PlatformTokenFactory
             new Claim(JwtRegisteredClaimNames.Sub, admin.Id),
             new Claim(JwtRegisteredClaimNames.Email, admin.Email),
             new Claim(JwtRegisteredClaimNames.Name, admin.DisplayName),
-            new Claim(ClaimType, "true")
+            new Claim(ClaimType, "true"),
+            new Claim(SessionGuard.VersionClaim, admin.TokenVersion.ToString())
         };
         var token = new JwtSecurityToken(
             issuer: TokenFactory.Issuer,

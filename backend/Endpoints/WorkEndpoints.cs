@@ -9,6 +9,7 @@ namespace ExecutiveDesk.Api.Endpoints;
 public static class WorkEndpoints
 {
     private static readonly string[] Priorities = ["low", "normal", "high", "urgent"];
+    private static readonly string[] Recurrences = ["none", "daily", "weekly", "monthly"];
 
     public static void MapWorkEndpoints(this WebApplication app)
     {
@@ -155,7 +156,9 @@ public static class WorkEndpoints
                 Department = assignee.Department,
                 ProjectId = project?.Id,
                 Priority = Priorities.Contains(request.Priority) ? request.Priority! : "normal",
-                DueAt = request.DueAt?.ToUniversalTime()
+                DueAt = request.DueAt?.ToUniversalTime(),
+                // Việc lặp lại cần có hạn chót để tính kỳ sau.
+                Recurrence = request.DueAt is not null && Recurrences.Contains(request.Recurrence) ? request.Recurrence! : "none"
             };
             await db.Tasks.InsertOneAsync(task);
             await audit.WriteAsync(organizationId, ctx.UserId, "task.created", task.Id, task.Title);
@@ -174,6 +177,7 @@ public static class WorkEndpoints
             if (task is null) return Results.NotFound(new { message = "Không tìm thấy công việc hoặc bạn không có quyền xem." });
             var caps = TaskCapabilities(task, ctx);
             var changes = new List<string>();
+            var wasDone = task.Status == TaskStatuses.Done;
 
             if (request.Status is not null)
             {
@@ -184,7 +188,7 @@ public static class WorkEndpoints
                 changes.Add($"status={request.Status}");
             }
             if (request.Title is not null || request.Description is not null || request.DueAt is not null
-                || request.Priority is not null || request.ProjectId is not null)
+                || request.Priority is not null || request.ProjectId is not null || request.Recurrence is not null)
             {
                 if (!caps.CanEdit) return Denied("Chỉ người giao việc hoặc quản lý mới sửa được nội dung, hạn và mức ưu tiên.");
                 if (request.Title is not null)
@@ -196,6 +200,11 @@ public static class WorkEndpoints
                 if (request.Description is not null) task.Description = Trim(request.Description, 4000);
                 if (request.DueAt is not null) task.DueAt = request.DueAt.Value.ToUniversalTime();
                 if (request.Priority is not null && Priorities.Contains(request.Priority)) task.Priority = request.Priority;
+                if (request.Recurrence is not null && Recurrences.Contains(request.Recurrence))
+                {
+                    if (request.Recurrence != "none" && task.DueAt is null) return Invalid("Việc lặp lại cần có hạn chót.");
+                    task.Recurrence = request.Recurrence;
+                }
                 if (request.ProjectId is not null)
                 {
                     if (string.IsNullOrWhiteSpace(request.ProjectId))
@@ -236,6 +245,36 @@ public static class WorkEndpoints
             var dto = TaskDto(task, ctx, names);
             await notifier.ToUsersAsync(organizationId,
                 TaskPeople(task).Where(x => x != ctx.UserId), "task.updated", new { task.Id, task.Title, task.Status, by = ctx.UserId });
+
+            // Việc lặp lại vừa hoàn thành: tạo việc kỳ sau với cùng nội dung, checklist làm lại từ đầu.
+            if (!wasDone && task.Status == TaskStatuses.Done && task.Recurrence != "none" && task.DueAt is { } due)
+            {
+                var nextDue = NextDue(due, task.Recurrence);
+                while (nextDue < DateTime.UtcNow) nextDue = NextDue(nextDue, task.Recurrence);
+                var next = new DeskTask
+                {
+                    OrganizationId = task.OrganizationId,
+                    Title = task.Title,
+                    Description = task.Description,
+                    CreatedBy = task.CreatedBy,
+                    RequestedBy = task.RequestedBy,
+                    AssigneeId = task.AssigneeId,
+                    WatcherIds = task.WatcherIds,
+                    Department = task.Department,
+                    ProjectId = task.ProjectId,
+                    Checklist = task.Checklist.Select(item => new DeskTaskChecklistItem { Title = item.Title }).ToList(),
+                    Priority = task.Priority,
+                    DueAt = nextDue,
+                    Recurrence = task.Recurrence
+                };
+                await db.Tasks.InsertOneAsync(next);
+                // Việc cũ đã xong thì không lặp nữa (tránh tạo trùng khi mở lại rồi hoàn thành lần nữa).
+                await db.Tasks.UpdateOneAsync(x => x.Id == task.Id, Builders<DeskTask>.Update.Set(x => x.Recurrence, "none"));
+                await audit.WriteAsync(organizationId, ctx.UserId, "task.recurred", next.Id, next.Title);
+                if (next.AssigneeId != ctx.UserId)
+                    await notifier.ToUsersAsync(organizationId, [next.AssigneeId], "task.assigned",
+                        TaskDto(next, ctx, await db.NamesAsync(TaskPeople(next))));
+            }
             return Results.Ok(dto);
         });
 
@@ -605,7 +644,15 @@ public static class WorkEndpoints
 
     // ───────────── Quy tắc công việc ─────────────
 
-    private static IEnumerable<string> TaskPeople(DeskTask task) =>
+    private static DateTime NextDue(DateTime due, string recurrence) => recurrence switch
+    {
+        "daily" => due.AddDays(1),
+        "weekly" => due.AddDays(7),
+        "monthly" => due.AddMonths(1),
+        _ => due.AddDays(1)
+    };
+
+    internal static IEnumerable<string> TaskPeople(DeskTask task) =>
         new[] { task.AssigneeId, task.CreatedBy, task.RequestedBy }.Concat(task.WatcherIds).Where(x => !string.IsNullOrEmpty(x)).Distinct();
 
     public static FilterDefinition<DeskTask> TaskVisibility(MemberContext ctx, DataScope scope)
@@ -653,7 +700,7 @@ public static class WorkEndpoints
         return new
         {
             task.Id, task.Title, task.Description, task.Status, task.Priority, task.DueAt, task.Department,
-            task.ProjectId, checklist = task.Checklist,
+            task.ProjectId, checklist = task.Checklist, task.Recurrence,
             task.AssigneeId, task.CreatedBy, task.RequestedBy, task.CreatedAt, task.UpdatedAt, task.CompletedAt,
             assigneeName = names.GetValueOrDefault(task.AssigneeId, ""),
             requestedByName = names.GetValueOrDefault(task.RequestedBy, ""),

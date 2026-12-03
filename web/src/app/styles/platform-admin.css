@@ -37,6 +37,8 @@
 .platform-filters { display: flex; align-items: center; gap: 10px; padding: 16px 22px; border-bottom: 1px solid var(--line-soft); }
 .platform-filters select { width: auto; min-width: 170px; }
 .platform-search { min-width: 200px; flex: 1; }
+.platform-two-factor { margin-top: 16px; }
+.platform-two-factor-body { padding: 18px 22px 22px; }
 .platform-table { min-width: 850px; }
 .platform-table th { white-space: nowrap; }
 .platform-table td { min-width: 130px; }
