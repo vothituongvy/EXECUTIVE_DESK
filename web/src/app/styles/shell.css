@@ -77,7 +77,7 @@
 
 /* 3. Nội dung – khung trắng lớn trên nền kẻ ô */
 .main { width: 100%; flex: 1; padding: 22px 24px 8px; }
-.canvas { min-height: calc(100vh - 160px); max-width: 1400px; margin: 0 auto; padding: 32px 40px 40px; border: 1px solid var(--line); border-radius: 12px; background: #fff; box-shadow: var(--shadow-sm); }
+.canvas { min-height: calc(100vh - 160px); width: 100%; max-width: none; margin: 0; padding: 32px 40px 40px; border: 1px solid var(--line); border-radius: 12px; background: #fff; box-shadow: var(--shadow-sm); }
 .canvas.settings-canvas { max-width: none; }
 
 /* 4. Thanh bên phải */
@@ -90,7 +90,7 @@
 .feed-dot { width: 8px; height: 8px; flex: 0 0 auto; margin-top: 7px; border-radius: 50%; background: #d1d5db; }
 .feed-dot.live { background: var(--primary); }
 .chat { display: flex; max-height: 260px; flex-direction: column; gap: 8px; overflow-y: auto; margin-bottom: 10px; }
-.bubble { max-width: 90%; padding: 9px 12px; border-radius: 12px; font-size: 14px; line-height: 1.45; }
+.bubble { max-width: 90%; padding: 9px 12px; border-radius: 12px; font-size: 14px; line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere; }
 .bubble.bot { align-self: flex-start; border-bottom-left-radius: 4px; background: var(--gray-soft); }
 .bubble.bot.assistant-error { max-width: min(100%, 680px); border: 1px solid #f2c9bf; background: var(--red-soft); color: var(--red); }
 .bubble.me { align-self: flex-end; border-bottom-right-radius: 4px; background: var(--primary); color: #fff; }

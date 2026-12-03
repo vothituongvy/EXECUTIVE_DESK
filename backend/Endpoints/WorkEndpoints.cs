@@ -714,7 +714,7 @@ public static class WorkEndpoints
             .Distinct()
             .ToArray();
 
-    private static FilterDefinition<DeskApproval> ApprovalVisibility(MemberContext ctx, DataScope scope)
+    public static FilterDefinition<DeskApproval> ApprovalVisibility(MemberContext ctx, DataScope scope)
     {
         var f = Builders<DeskApproval>.Filter;
         var people = ctx.People.Concat(ApproverIdentities(ctx)).Distinct().ToArray();

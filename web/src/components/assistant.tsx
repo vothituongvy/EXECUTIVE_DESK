@@ -13,8 +13,8 @@ export function Assistant() {
   const initialLine: ChatLine = {
     from: "bot",
     text: language === "en"
-      ? `Hello ${me.name}! I'm your internal assistant: I can explain Executive Desk, plan work, draft emails, minutes and approval requests, and support work decisions. I don't answer non-work questions or access your organization's live records.`
-      : `Xin chào ${me.name}! Tôi là trợ lý nội bộ: hướng dẫn dùng Executive Desk, lập kế hoạch công việc, soạn email/biên bản/tờ trình và hỗ trợ quyết định công việc. Tôi không trả lời câu hỏi ngoài công việc và không truy cập dữ liệu thực tế của tổ chức.`,
+      ? `Hello ${me.name}! I'm your internal assistant. Ask me for a summary of your day, your tasks, meetings or pending approvals, how to use Executive Desk, or ready-made templates for minutes, emails and approval requests.`
+      : `Xin chào ${me.name}! Tôi là trợ lý nội bộ. Bạn có thể hỏi: tóm tắt ngày làm việc, việc của tôi, việc trễ hạn, lịch họp, đề xuất chờ duyệt, cách dùng Executive Desk, hoặc lấy mẫu biên bản họp, email, tờ trình.`,
   };
   const [lines, setLines] = useState<ChatLine[]>([]);
   const [text, setText] = useState("");
@@ -64,10 +64,12 @@ export function Assistant() {
       </div>
       <div className="chips">
         {[
-          "Giải thích chức năng dự án và Kanban",
+          "Tóm tắt hôm nay",
+          "Việc trễ hạn của tôi",
+          "Lịch họp tuần này",
+          "Đề xuất chờ duyệt",
+          "Soạn biên bản họp",
           "Cách xuất báo cáo ra Excel hoặc PDF?",
-          "Soạn giúp tôi biên bản họp ngắn gọn",
-          "Phân quyền cho thành viên như thế nào?",
         ].map((suggestion) => (
           <button key={suggestion} disabled={busy} onClick={() => void ask(t(suggestion))}>{t(suggestion)}</button>
         ))}
@@ -76,7 +78,7 @@ export function Assistant() {
         <input value={text} onChange={(event) => setText(event.target.value)} aria-label={t("Câu hỏi cho trợ lý")} disabled={busy} maxLength={2000} />
         <button className="icon-btn" aria-label={t("Gửi")} disabled={busy || !text.trim()}><Icon name="send" size={16} /></button>
       </form>
-      <p className="panel-note">{t("Câu hỏi được gửi tới Gemini miễn phí; nội dung có thể được dùng để cải thiện dịch vụ. Không nhập dữ liệu công ty hoặc thông tin nhạy cảm.")}</p>
+      <p className="panel-note">{t("Trợ lý chạy nội bộ trên máy chủ của hệ thống, không gửi câu hỏi ra dịch vụ AI bên ngoài. Chỉ hiển thị dữ liệu bạn có quyền xem.")}</p>
     </div>
   );
 }

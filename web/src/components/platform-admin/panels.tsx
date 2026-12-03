@@ -8,6 +8,7 @@ import { useLanguage } from "@/lib/i18n";
 const auditActionLabels: Record<string, string> = {
   "organization.suspended": "Đã tạm ngưng tổ chức",
   "organization.active": "Đã kích hoạt lại tổ chức",
+  "organization.created": "Đã tạo tổ chức",
   "platform_admin.bootstrap": "Đã khởi tạo quản trị viên nền tảng",
   "platform_admin.created": "Đã tạo quản trị viên nền tảng",
   "platform_admin.suspended": "Đã vô hiệu hóa quản trị viên nền tảng",

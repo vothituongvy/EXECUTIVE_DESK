@@ -45,7 +45,6 @@ builder.Services.AddSingleton<AuditWriter>();
 builder.Services.AddSingleton<PushSender>();
 builder.Services.AddSingleton<CloudinaryStorage>();
 builder.Services.AddSingleton<Notifier>();
-builder.Services.AddHttpClient("Gemini", client => client.Timeout = TimeSpan.FromSeconds(45));
 builder.Services.AddHttpClient("Fcm", client => client.Timeout = TimeSpan.FromSeconds(15));
 builder.Services.AddHttpClient("Cloudinary", client => client.Timeout = TimeSpan.FromSeconds(60));
 
