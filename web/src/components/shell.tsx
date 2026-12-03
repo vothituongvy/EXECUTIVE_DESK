@@ -22,16 +22,17 @@ import { useLanguage } from "@/lib/i18n";
 export const APP_VERSION = "1.0.0";
 
 export type NavItem = { id: Section; label: string; icon: IconName; badge?: number; badgeTone?: "red" | "amber" };
-export type Activity = { id: number | string; text: string; icon: IconName; at: Date; section?: Section };
+export type Activity = { id: string; text: string; icon: IconName; at: Date; section?: Section; read: boolean };
 export type QuickAction = { label: string; icon: IconName; target: Section };
 
 // ═════════════ 1. HEADER ═════════════
 
-export function Header({ session, quickCreate, activity, unread, onReadAll, navigate, onSwitchOrg, onSignOut, onToggleSidebar, pages }: {
+export function Header({ session, quickCreate, activity, unread, onRead, onReadAll, navigate, onSwitchOrg, onSignOut, onToggleSidebar, pages }: {
   session: Session;
   quickCreate: QuickAction[];
   activity: Activity[];
   unread: number;
+  onRead: (notificationId: string) => void;
   onReadAll: () => void;
   navigate: (section: Section, openNew?: boolean) => void;
   onSwitchOrg: (organizationId: string) => void;
@@ -81,19 +82,30 @@ export function Header({ session, quickCreate, activity, unread, onReadAll, navi
         )}
 
         <div className="dropdown">
-          <button className="icon-btn bell" aria-label={`${t("Thông báo")}${unread ? ` (${unread} ${t("mới")})` : ""}`} onClick={(e) => { e.stopPropagation(); setMenu(menu === "bell" ? null : "bell"); onReadAll(); }}>
+          <button className="icon-btn bell" aria-label={`${t("Thông báo")}${unread ? ` (${unread} ${t("mới")})` : ""}`} onClick={(e) => { e.stopPropagation(); setMenu(menu === "bell" ? null : "bell"); }}>
             <Icon name="bell" size={20} />
             {unread > 0 && <span className="dot">{unread > 9 ? "9+" : unread}</span>}
           </button>
           {menu === "bell" && (
             <div className="menu wide right" onClick={(e) => e.stopPropagation()}>
-              <p className="menu-title">{t("Thông báo")}</p>
+              <div className="notification-menu-heading">
+                <p className="menu-title">{t("Thông báo")}</p>
+                {unread > 0 && <button className="notification-read-all" onClick={onReadAll}>{t("Đánh dấu tất cả đã đọc")}</button>}
+              </div>
               {activity.length === 0 ? (
                 <p className="menu-empty">{t("Chưa có thông báo mới. Khi có người giao việc, mời họp hoặc gửi đề xuất cho bạn, thông báo sẽ hiện ở đây ngay lập tức.")}</p>
               ) : activity.map((a) => (
-                <button key={a.id} onClick={() => a.section && go(a.section)}>
-                  <Icon name={a.icon} /><span>{a.text}<small>{a.at.toLocaleTimeString(language === "en" ? "en-US" : "vi-VN", { hour: "2-digit", minute: "2-digit" })}</small></span>
-                </button>
+                <div key={a.id} className={`notification-item ${a.read ? "read" : "unread"}`}>
+                  <button className="notification-open" onClick={() => { if (!a.read) onRead(a.id); if (a.section) go(a.section); }}>
+                    <Icon name={a.icon} />
+                    <span>{a.text}<small>{a.at.toLocaleTimeString(language === "en" ? "en-US" : "vi-VN", { hour: "2-digit", minute: "2-digit" })}</small></span>
+                  </button>
+                  {!a.read && (
+                    <button className="notification-mark-read" aria-label={t("Đánh dấu đã đọc")} title={t("Đánh dấu đã đọc")} onClick={() => onRead(a.id)}>
+                      <Icon name="check" size={16} />
+                    </button>
+                  )}
+                </div>
               ))}
             </div>
           )}

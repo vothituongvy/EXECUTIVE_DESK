@@ -103,6 +103,25 @@ public static class NotificationEndpoints
                 cancellationToken: cancellationToken);
             return Results.NoContent();
         });
+
+        organization.MapPost("/notifications/{notificationId}/read", async (
+            string organizationId,
+            string notificationId,
+            ClaimsPrincipal principal,
+            AccessControl access,
+            DeskDb db,
+            CancellationToken cancellationToken) =>
+        {
+            var context = await access.ForRequestAsync(principal, organizationId);
+            if (context is null) return NotMember();
+            var filter = Builders<DeskNotification>.Filter.Eq(x => x.Id, notificationId)
+                & Builders<DeskNotification>.Filter.Eq(x => x.OrganizationId, organizationId)
+                & Builders<DeskNotification>.Filter.Eq(x => x.UserId, context.UserId);
+            var result = await db.Notifications.UpdateOneAsync(filter,
+                Builders<DeskNotification>.Update.Set(x => x.ReadAt, DateTime.UtcNow),
+                cancellationToken: cancellationToken);
+            return result.MatchedCount == 0 ? Results.NotFound() : Results.NoContent();
+        });
     }
 
     private static string[] SelectCategories(string[]? categories) =>

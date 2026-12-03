@@ -749,6 +749,8 @@ const translations: Record<string, string> = {
   "Có phản hồi lời mời họp:": "Meeting invitation response:",
   "Không tải được thông báo.": "Could not load notifications.",
   "Không thể cập nhật thông báo.": "Could not update notifications.",
+  "Đánh dấu đã đọc": "Mark as read",
+  "Đánh dấu tất cả đã đọc": "Mark all as read",
   "đổi thời gian": "changed its time.",
   "đã bị hủy": "was cancelled.",
   "Đề xuất mới chờ duyệt:": "New request awaiting approval:",

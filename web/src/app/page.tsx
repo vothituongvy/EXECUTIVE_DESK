@@ -159,7 +159,7 @@ function Workspace({ session, onSession, onSignOut }: { session: Session; onSess
       const message = notificationMessage(item.eventName, item.payload);
       if (!message) return [];
       const [text, icon, section] = message;
-      return [{ id: item.id, text, icon, section, at: new Date(item.createdAt) }];
+      return [{ id: item.id, text, icon, section, at: new Date(item.createdAt), read: item.readAt !== null }];
   }), [notificationMessage]);
   const loadNotifications = useCallback(async () => {
     const response = await fetchNotifications();
@@ -174,6 +174,11 @@ function Workspace({ session, onSession, onSignOut }: { session: Session; onSess
       .then(loadNotifications)
       .catch((cause: unknown) => toast(cause instanceof Error ? cause.message : t("Không thể cập nhật thông báo."), "error"));
   }, [client, loadNotifications, notificationSettings, t, toast]);
+  const markNotificationRead = useCallback((notificationId: string) => {
+    void client.post(`/notifications/${encodeURIComponent(notificationId)}/read`)
+      .then(loadNotifications)
+      .catch((cause: unknown) => toast(cause instanceof Error ? cause.message : t("Không thể cập nhật thông báo."), "error"));
+  }, [client, loadNotifications, t, toast]);
   useEffect(() => {
     if (googleCalendarResult) {
       const url = new URL(window.location.href);
@@ -343,6 +348,7 @@ function Workspace({ session, onSession, onSignOut }: { session: Session; onSess
             quickCreate={quickCreate}
             activity={activity}
             unread={unread}
+            onRead={markNotificationRead}
             onReadAll={markNotificationsRead}
             navigate={navigate}
             onSwitchOrg={switchOrganization}

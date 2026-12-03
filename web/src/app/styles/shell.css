@@ -73,6 +73,19 @@
 .menu > button small { color: var(--muted); font-size: 12px; }
 .menu > button.danger, .menu > button.danger svg { color: var(--red); }
 .menu-title { padding: 8px 10px 4px; color: var(--muted); font-size: 12px; font-weight: 700; }
+.notification-menu-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px; }
+.notification-menu-heading .menu-title { padding: 8px 6px 4px; }
+.notification-read-all { padding: 5px 6px; border: 0; border-radius: 6px; background: none; color: var(--primary); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.notification-read-all:hover { background: var(--primary-soft); }
+.notification-item { display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: 9px; }
+.notification-item.unread { background: #f3f6fb; }
+.notification-open { display: flex; min-width: 0; flex: 1; align-items: flex-start; gap: 10px; padding: 8px; border: 0; border-radius: 7px; background: none; text-align: left; font-size: 14px; font-weight: 500; }
+.notification-open:hover { background: var(--hover); }
+.notification-open > svg { flex: 0 0 auto; margin-top: 2px; color: var(--ink-2); }
+.notification-open > span { display: flex; min-width: 0; flex: 1; flex-direction: column; }
+.notification-open small { color: var(--muted); font-size: 12px; }
+.notification-mark-read { display: grid; width: 30px; height: 30px; flex: 0 0 auto; place-items: center; border: 0; border-radius: 7px; background: none; color: var(--primary); }
+.notification-mark-read:hover { background: var(--primary-soft); }
 .menu-empty { padding: 8px 10px 12px; color: var(--muted); font-size: 14px; }
 .menu-profile { display: flex; flex-direction: column; gap: 2px; margin-bottom: 4px; padding: 10px; border-bottom: 1px solid var(--line-soft); }
 .menu-profile small { color: var(--muted); }
