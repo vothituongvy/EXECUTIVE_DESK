@@ -178,11 +178,11 @@ export function AssistantPage() {
       <div className="page-title-row">
         <div className="page-title">
           <span className="page-icon tone-gray"><Icon name="bot" /></span>
-          <div><h1>{t("Trợ lý AI")}</h1><p>{t("Hỏi về chức năng hệ thống hoặc nhờ AI hỗ trợ cân nhắc quyết định.")}</p></div>
+          <div><h1>{t("Trợ lý nội bộ")}</h1><p>{t("Tóm tắt việc, lịch họp, đề xuất của bạn và hướng dẫn dùng Executive Desk.")}</p></div>
         </div>
-        <span className="badge">{t("Gemini Flash-Lite miễn phí")}</span>
+        <span className="badge"><Icon name="lock" size={13} /> {t("Chạy nội bộ")}</span>
       </div>
-      <Card icon="bot" tone="gray" title={t("Hỏi về hệ thống và quyết định")}>
+      <Card icon="bot" tone="gray" title={t("Hỏi trợ lý")}>
         <Assistant />
       </Card>
     </>

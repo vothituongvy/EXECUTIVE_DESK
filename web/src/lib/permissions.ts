@@ -36,7 +36,7 @@ export const moduleLabels: Record<string, string> = {
   communications: "Email & liên lạc",
   handover: "Bàn giao",
   notifications: "Thông báo",
-  ai: "Trợ lý AI",
+  ai: "Trợ lý nội bộ",
   members: "Thành viên",
   departments: "Phòng ban",
   roles: "Vai trò & quyền",
