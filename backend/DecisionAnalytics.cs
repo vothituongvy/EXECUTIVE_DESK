@@ -57,8 +57,8 @@ public static class DecisionAnalytics
         var result = new List<WorkloadItem>();
         foreach (var member in candidates)
         {
-            var mine = open.Where(x => (x.AssigneeIds.Length > 0 ? x.AssigneeIds : [x.AssigneeId]).Contains(member.UserId)).ToList();
-            var completed = done.Where(x => (x.AssigneeIds.Length > 0 ? x.AssigneeIds : [x.AssigneeId]).Contains(member.UserId)).ToList();
+            var mine = open.Where(x => (x.AssigneeIds is { Length: > 0 } ? x.AssigneeIds : [x.AssigneeId]).Contains(member.UserId)).ToList();
+            var completed = done.Where(x => (x.AssigneeIds is { Length: > 0 } ? x.AssigneeIds : [x.AssigneeId]).Contains(member.UserId)).ToList();
             var openCount = mine.Count;
             var overdue = mine.Count(x => x.DueAt < now);
             var dueSoon = mine.Count(x => x.DueAt >= now && x.DueAt < now.AddDays(7));

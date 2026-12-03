@@ -699,7 +699,7 @@ public static class WorkEndpoints
     };
 
     internal static IEnumerable<string> TaskAssignees(DeskTask task) =>
-        task.AssigneeIds.Length > 0 ? task.AssigneeIds : [task.AssigneeId];
+        task.AssigneeIds is { Length: > 0 } ? task.AssigneeIds : [task.AssigneeId];
 
     internal static FilterDefinition<DeskTask> AssigneeFilter(FilterDefinitionBuilder<DeskTask> filter, IEnumerable<string> userIds)
     {

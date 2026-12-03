@@ -167,9 +167,17 @@ app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
     var policy = await policyProvider.GetPolicyAsync(context, null);
     if (policy is not null) cors.ApplyResult(cors.EvaluatePolicy(context, policy), context.Response);
     context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+    // Kèm loại lỗi và vị trí trong code (không có dữ liệu người dùng) để chẩn đoán nhanh mà không phải lục log.
+    var error = context.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>()?.Error;
+    var root = error;
+    while (root?.InnerException is not null) root = root.InnerException;
+    var location = error?.StackTrace?.Split('\n').Select(line => line.Trim())
+        .FirstOrDefault(line => line.Contains("ExecutiveDesk.Api", StringComparison.Ordinal)) ?? "";
+    var detail = root is null ? "" : $"{root.GetType().Name}: {root.Message}";
+    if (detail.Length > 300) detail = detail[..300];
     await context.Response.WriteAsJsonAsync(new
     {
-        message = "Máy chủ gặp lỗi khi xử lý yêu cầu này. Vui lòng thử lại; nếu vẫn lỗi, báo quản trị viên kèm thời điểm xảy ra."
+        message = $"Máy chủ gặp lỗi khi xử lý yêu cầu này. Chi tiết: {detail} {location}".Trim()
     });
 }));
 app.UseForwardedHeaders();

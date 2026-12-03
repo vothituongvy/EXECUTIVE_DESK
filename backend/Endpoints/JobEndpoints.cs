@@ -52,7 +52,7 @@ public static class JobEndpoints
             foreach (var task in tasks)
             {
                 var overdue = task.DueAt < now && task.DueAt < dayStart;
-                var assignees = task.AssigneeIds.Length > 0 ? task.AssigneeIds : [task.AssigneeId];
+                var assignees = task.AssigneeIds is { Length: > 0 } ? task.AssigneeIds : [task.AssigneeId];
                 foreach (var assigneeId in assignees.Distinct())
                     Add(task.OrganizationId, assigneeId, overdue ? 0 : 1, overdue ? 1 : 0, 0);
             }
