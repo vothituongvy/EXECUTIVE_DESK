@@ -2,7 +2,7 @@
 
 import { FormEvent, useMemo, useState } from "react";
 import {
-  ApprovalInsights, DecisionCriterion, DecisionDetail, DecisionOption, DecisionSummary, RiskReport, WorkloadItem,
+  apiUrl, ApprovalInsights, DecisionCriterion, DecisionDetail, DecisionOption, DecisionSummary, RiskReport, WorkloadItem,
 } from "@/lib/api";
 import { formatDate, formatMoney } from "@/lib/format";
 import { useLanguage } from "@/lib/i18n";
@@ -129,8 +129,19 @@ function WorkloadTab() {
         </select>
         <span className="hint">{t("Chỉ gồm những người bạn được phép giao việc.")}</span>
       </div>
-      {list.error && <ErrorBox message={list.error} onRetry={list.reload} />}
-      {list.loading && !list.data ? <Loading /> : (
+      {list.error ? (
+        <div className="workload-error">
+          <ErrorBox
+            message={list.error === "Failed to fetch" ? "Không kết nối được máy chủ API." : list.error}
+            onRetry={list.reload}
+          />
+          {list.error === "Failed to fetch" && (
+            <p className="hint">
+              {t("Kiểm tra API đang chạy, địa chỉ API và quyền CORS cho trang web này.")} <code>{apiUrl}</code>
+            </p>
+          )}
+        </div>
+      ) : list.loading ? <Loading /> : (
         <div className="table-wrap">
           <table>
             <thead><tr><th>{t("Thành viên")}</th><th>{t("Mở / Trễ / Sắp hạn")}</th><th>{t("Đúng hạn 90 ngày")}</th><th>{t("Mức tải")}</th><th>{t("Phù hợp")}</th></tr></thead>

@@ -195,6 +195,8 @@ const translations: Record<string, string> = {
   "Họ và tên": "Full name",
   "Để trống nếu đã có tài khoản": "Leave blank if you already have an account",
   "Không kết nối được máy chủ": "Unable to connect to the server",
+  "Không kết nối được máy chủ API.": "Unable to connect to the API server.",
+  "Kiểm tra API đang chạy, địa chỉ API và quyền CORS cho trang web này.": "Check that the API is running, the API URL is correct, and CORS allows this website.",
   "Kiểm tra API đã chạy chưa.": "Check that the API is running.",
   "Quên mật khẩu hoặc chưa có tài khoản? Liên hệ quản trị viên tổ chức của bạn.": "Forgot your password or don't have an account? Contact your organization administrator.",
   "chọn một vai trò để điền sẵn (mật khẩu": "choose a role to fill in the form (password",

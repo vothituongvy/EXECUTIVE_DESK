@@ -219,6 +219,7 @@ tbody tr:hover td { background: #fafaf7; }
 .risk-reasons { color: var(--ink-2); font-size: 13px; }
 .risk-list.compact li { padding: 8px 0; }
 .workload-bars { display: flex; flex-direction: column; gap: 8px; }
+.workload-error { display: flex; flex-direction: column; gap: 8px; }
 .workload-bar { display: grid; grid-template-columns: minmax(90px, 140px) 1fr auto; align-items: center; gap: 10px; font-size: 13px; }
 .workload-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .workload-bar > div, .suitability > div, .ranking-row > div { height: 8px; overflow: hidden; border-radius: 999px; background: var(--gray-soft); }
