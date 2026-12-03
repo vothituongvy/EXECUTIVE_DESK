@@ -92,6 +92,37 @@ Mở `http://localhost:3000`, sau đó đăng nhập bằng tài khoản demo �
 
 Để dừng API và web, nhấn `Ctrl+C` trong từng cửa sổ PowerShell. Dữ liệu demo vẫn nằm trong MongoDB để dùng ở lần chạy sau.
 
+### Tích hợp Google Meet cho họp trực tuyến
+
+Khi đặt lịch và chọn **Họp trực tuyến bằng Google Meet**, ứng dụng tạo sự kiện Google Calendar, sinh link Meet và gửi lời mời lịch cho người tham dự. Người đặt lịch cần kết nối tài khoản Google lần đầu.
+
+1. Trong Google Cloud Console, bật **Google Calendar API**, cấu hình OAuth consent screen và tạo OAuth Client ID loại **Web application**.
+2. Thêm URI chuyển hướng chính xác của API vào OAuth client. Khi chạy local: `http://localhost:5000/api/integrations/google-calendar/callback`. Production phải dùng HTTPS và domain API thật.
+3. Đặt các biến sau trong môi trường của API trước khi khởi động:
+
+```powershell
+$env:Google__ClientId = "OAUTH_CLIENT_ID"
+$env:Google__ClientSecret = "OAUTH_CLIENT_SECRET"
+$env:Google__RedirectUri = "http://localhost:5000/api/integrations/google-calendar/callback"
+$env:App__WebUrl = "http://localhost:3000"
+```
+
+Tạo khóa mã hóa riêng một lần và lưu bền vững trong secret store của môi trường triển khai; không tạo khóa mới khi khởi động lại và không commit khóa vào Git:
+
+```powershell
+$rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+$bytes = New-Object byte[] 32
+$rng.GetBytes($bytes)
+$rng.Dispose()
+$key = [Convert]::ToBase64String($bytes)
+[Environment]::SetEnvironmentVariable("Google__TokenEncryptionKey", $key, "User")
+$env:Google__TokenEncryptionKey = $key
+```
+
+Khóa này cần được giữ ổn định để giải mã refresh token đã lưu trong MongoDB. Nếu bị mất hoặc thay đổi, người dùng cần kết nối lại Google. Sau khi cấu hình, khởi động lại API, mở **Lịch họp**, bật lựa chọn Google Meet và kết nối tài khoản khi được nhắc.
+
+Với OAuth consent screen ở chế độ **Testing**, thêm các tài khoản cần dùng vào danh sách test users; refresh token của ứng dụng bên ngoài có thể hết hạn sau 7 ngày ở chế độ này. Khi triển khai cho người dùng thật, chuyển ứng dụng sang production và hoàn tất các yêu cầu xác minh OAuth của Google nếu được yêu cầu.
+
 ### 4. Chạy mobile (tùy chọn)
 
 Mở PowerShell thứ tư:

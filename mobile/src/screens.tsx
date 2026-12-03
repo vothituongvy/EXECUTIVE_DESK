@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Alert, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from "react-native";
+import { Alert, Linking, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from "react-native";
 import { Approval, Home, Meeting, TaskItem } from "./api";
 import { approvalStatusLabels, formatDate, formatMoney, formatTime, greeting, priorityLabels, relativeDue, taskStatusLabels } from "./format";
 import { Badge, Button, colors, Empty, ErrorText, Loading, Section, Sheet, ui, useDesk, useResource } from "./ui";
@@ -100,6 +100,7 @@ function TaskSheet({ task, onClose }: { task: TaskItem | null; onClose: () => vo
 function MeetingSheet({ meeting, onClose }: { meeting: Meeting | null; onClose: () => void }) {
   const { client, run } = useDesk();
   if (!meeting) return null;
+  const meetUrl = meeting.googleMeetUrl;
   const respond = async (response: string) => {
     if (await run(async () => { await client.post(`/meetings/${meeting.id}/respond`, { response }); return true; }, "Đã gửi phản hồi.")) onClose();
   };
@@ -109,6 +110,19 @@ function MeetingSheet({ meeting, onClose }: { meeting: Meeting | null; onClose: 
       <Text style={ui.detail}>Địa điểm: {meeting.location || "—"}</Text>
       <Text style={ui.detail}>Chủ trì: {meeting.organizerName}</Text>
       {!!meeting.agenda && <Text style={[ui.detail, { backgroundColor: colors.canvas, padding: 10, borderRadius: 8 }]}>{meeting.agenda}</Text>}
+      {meeting.status !== "cancelled" && meeting.isOnline && meetUrl && (
+        <Button
+          title="Tham gia Google Meet"
+          kind="primary"
+          onPress={async () => {
+            try {
+              await Linking.openURL(meetUrl);
+            } catch {
+              Alert.alert("Không thể mở Google Meet", "Hãy thử mở lại liên kết hoặc dùng ứng dụng Google Meet.");
+            }
+          }}
+        />
+      )}
       <Text style={ui.label}>Người tham dự</Text>
       {meeting.attendees.map((a) => (
         <Text key={a.userId} style={ui.rowSub}>• {a.name} – {a.response === "accepted" ? "Tham dự" : a.response === "declined" ? "Từ chối" : "Chưa phản hồi"}</Text>

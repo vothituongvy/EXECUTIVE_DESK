@@ -420,7 +420,8 @@ public static class WorkEndpoints
         });
 
         org.MapPost("/meetings", async (string organizationId, CreateMeetingRequest request, ClaimsPrincipal principal,
-            AccessControl access, DeskDb db, AuditWriter audit, Notifier notifier) =>
+            AccessControl access, DeskDb db, AuditWriter audit, Notifier notifier, GoogleCalendarService googleCalendar,
+            CancellationToken cancellationToken) =>
         {
             var ctx = await access.ForRequestAsync(principal, organizationId);
             if (ctx is null) return NotMember();
@@ -441,6 +442,22 @@ public static class WorkEndpoints
                 x.OrganizationId == organizationId && attendeeIds.Contains(x.UserId) && x.Status == MemberStatuses.Active).ToListAsync();
             if (members.Count != attendeeIds.Length) return Invalid("Có người tham dự không phải thành viên đang hoạt động.");
             var organizer = members.First(x => x.UserId == organizerId);
+            (string EventId, string MeetUrl)? googleEvent = null;
+            if (request.IsOnline)
+            {
+                var emails = await db.Users.Find(x => attendeeIds.Contains(x.Id))
+                    .Project(x => x.Email).ToListAsync(cancellationToken);
+                try
+                {
+                    googleEvent = await googleCalendar.CreateMeetingAsync(ctx.UserId, title, Trim(request.Agenda, 4000),
+                        startsAt, endsAt, emails.Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),
+                        cancellationToken);
+                }
+                catch (GoogleCalendarException exception)
+                {
+                    return Results.Json(new { message = exception.Message }, statusCode: exception.StatusCode);
+                }
+            }
 
             // Cảnh báo trùng lịch (không chặn) để người đặt lịch quyết định.
             var m = Builders<DeskMeeting>.Filter;
@@ -454,7 +471,11 @@ public static class WorkEndpoints
                 OrganizationId = organizationId,
                 Title = title,
                 Agenda = Trim(request.Agenda, 4000),
-                Location = Trim(request.Location, 200),
+                Location = request.IsOnline ? "Google Meet" : Trim(request.Location, 200),
+                IsOnline = request.IsOnline,
+                GoogleMeetUrl = googleEvent?.MeetUrl,
+                GoogleCalendarEventId = googleEvent?.EventId,
+                GoogleCalendarOwnerId = googleEvent is null ? null : ctx.UserId,
                 OrganizerId = organizerId,
                 CreatedBy = ctx.UserId,
                 Department = organizer.Department,
@@ -480,7 +501,8 @@ public static class WorkEndpoints
         });
 
         org.MapPatch("/meetings/{meetingId}", async (string organizationId, string meetingId, UpdateMeetingRequest request,
-            ClaimsPrincipal principal, AccessControl access, DeskDb db, AuditWriter audit, Notifier notifier) =>
+            ClaimsPrincipal principal, AccessControl access, DeskDb db, AuditWriter audit, Notifier notifier,
+            GoogleCalendarService googleCalendar, CancellationToken cancellationToken) =>
         {
             var ctx = await access.ForRequestAsync(principal, organizationId);
             if (ctx is null) return NotMember();
@@ -495,6 +517,19 @@ public static class WorkEndpoints
             if (request.StartsAt is not null) meeting.StartsAt = request.StartsAt.Value.ToUniversalTime();
             if (request.EndsAt is not null) meeting.EndsAt = request.EndsAt.Value.ToUniversalTime();
             if (meeting.EndsAt <= meeting.StartsAt) return Invalid("Thời gian họp không hợp lệ.");
+            if (meeting.GoogleCalendarEventId is not null && meeting.GoogleCalendarOwnerId is not null
+                && (request.Title is not null || request.Agenda is not null || request.StartsAt is not null || request.EndsAt is not null))
+            {
+                try
+                {
+                    await googleCalendar.UpdateMeetingAsync(meeting.GoogleCalendarOwnerId, meeting.GoogleCalendarEventId,
+                        meeting.Title, meeting.Agenda, meeting.StartsAt, meeting.EndsAt, cancellationToken);
+                }
+                catch (GoogleCalendarException exception)
+                {
+                    return Results.Json(new { message = exception.Message }, statusCode: exception.StatusCode);
+                }
+            }
 
             await db.Meetings.ReplaceOneAsync(x => x.Id == meeting.Id, meeting);
             await audit.WriteAsync(organizationId, ctx.UserId, "meeting.updated", meeting.Id, meeting.Title);
@@ -522,13 +557,26 @@ public static class WorkEndpoints
         });
 
         org.MapPost("/meetings/{meetingId}/cancel", async (string organizationId, string meetingId, ClaimsPrincipal principal,
-            AccessControl access, DeskDb db, AuditWriter audit, Notifier notifier) =>
+            AccessControl access, DeskDb db, AuditWriter audit, Notifier notifier, GoogleCalendarService googleCalendar,
+            CancellationToken cancellationToken) =>
         {
             var ctx = await access.ForRequestAsync(principal, organizationId);
             if (ctx is null) return NotMember();
             var meeting = await FindMeetingAsync(db, ctx, meetingId);
             if (meeting is null) return Results.NotFound();
             if (!MeetingCanManage(meeting, ctx)) return Denied();
+            if (meeting.GoogleCalendarEventId is not null && meeting.GoogleCalendarOwnerId is not null)
+            {
+                try
+                {
+                    await googleCalendar.DeleteCalendarEventAsync(meeting.GoogleCalendarOwnerId, meeting.GoogleCalendarEventId,
+                        cancellationToken);
+                }
+                catch (GoogleCalendarException exception)
+                {
+                    return Results.Json(new { message = exception.Message }, statusCode: exception.StatusCode);
+                }
+            }
             meeting.Status = "cancelled";
             await db.Meetings.ReplaceOneAsync(x => x.Id == meeting.Id, meeting);
             await audit.WriteAsync(organizationId, ctx.UserId, "meeting.cancelled", meeting.Id, meeting.Title);
@@ -808,6 +856,7 @@ public static class WorkEndpoints
     private static object MeetingDto(DeskMeeting meeting, MemberContext ctx, Dictionary<string, string> names) => new
     {
         meeting.Id, meeting.Title, meeting.Agenda, meeting.Location, meeting.StartsAt, meeting.EndsAt, meeting.Status, meeting.Minutes,
+        meeting.IsOnline, meeting.GoogleMeetUrl,
         meeting.OrganizerId,
         organizerName = names.GetValueOrDefault(meeting.OrganizerId, ""),
         attendees = meeting.Attendees.Select(a => new { a.UserId, a.Response, name = names.GetValueOrDefault(a.UserId, "") }),

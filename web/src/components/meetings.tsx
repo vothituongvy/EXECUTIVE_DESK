@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { Meeting, saveBlob } from "@/lib/api";
 import { formatTime, toLocalInput } from "@/lib/format";
 import { useLanguage } from "@/lib/i18n";
@@ -103,9 +103,27 @@ export function NewMeetingModal({ onClose }: { onClose: () => void }) {
   const [attendees, setAttendees] = useState<string[]>([]);
   const [filter, setFilter] = useState("");
   const [busy, setBusy] = useState(false);
+  const [isOnline, setIsOnline] = useState(false);
+  const [googleCalendar, setGoogleCalendar] = useState<{ configured: boolean; connected: boolean } | null>(null);
+  const [googleCalendarError, setGoogleCalendarError] = useState("");
   const start = new Date();
   start.setHours(start.getHours() + 1, 0, 0, 0);
   const end = new Date(start.getTime() + 60 * 60 * 1000);
+
+  useEffect(() => {
+    let active = true;
+    client.get<{ configured: boolean; connected: boolean }>("/google-calendar/status")
+      .then((status) => active && setGoogleCalendar(status))
+      .catch((cause: unknown) => active && setGoogleCalendarError(
+        cause instanceof Error ? cause.message : t("Không kiểm tra được kết nối Google Calendar."),
+      ));
+    return () => { active = false; };
+  }, [client, t]);
+
+  async function connectGoogleCalendar() {
+    const result = await run(() => client.post<{ url: string }>("/google-calendar/connect"), "Đang mở kết nối Google Calendar.");
+    if (result) window.location.assign(result.url);
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -119,6 +137,7 @@ export function NewMeetingModal({ onClose }: { onClose: () => void }) {
       startsAt: new Date(String(form.get("startsAt"))).toISOString(),
       endsAt: new Date(String(form.get("endsAt"))).toISOString(),
       attendeeIds: attendees,
+      isOnline,
     }), "Đã gửi thư mời họp.");
     setBusy(false);
     if (result) {
@@ -128,6 +147,7 @@ export function NewMeetingModal({ onClose }: { onClose: () => void }) {
   }
 
   const visible = people.filter((p) => p.id !== me.id && `${p.name} ${p.department}`.toLowerCase().includes(filter.toLowerCase()));
+  const onlineReady = !isOnline || googleCalendar?.connected === true;
 
   return (
     <Modal title="Đặt lịch họp" eyebrow="CUỘC HỌP" icon="calendar" onClose={onClose} wide>
@@ -136,8 +156,25 @@ export function NewMeetingModal({ onClose }: { onClose: () => void }) {
         <div className="grid-3">
           <label>{t("Bắt đầu")}<input name="startsAt" type="datetime-local" required defaultValue={toLocalInput(start)} /></label>
           <label>{t("Kết thúc")}<input name="endsAt" type="datetime-local" required defaultValue={toLocalInput(end)} /></label>
-          <label>{t("Địa điểm")}<input name="location" /></label>
+          {!isOnline && <label>{t("Địa điểm")}<input name="location" /></label>}
         </div>
+        <label className="check-line meeting-online-toggle">
+          <input type="checkbox" checked={isOnline} onChange={(event) => setIsOnline(event.target.checked)} />
+          <span>{t("Họp trực tuyến bằng Google Meet")}</span>
+        </label>
+        {isOnline && (
+          <div className="google-calendar-connect">
+            {googleCalendarError ? <p className="alert error">{googleCalendarError}</p>
+              : googleCalendar?.connected ? <p className="hint">{t("Google Calendar đã được kết nối. Link Meet sẽ được tạo tự động.")}</p>
+              : googleCalendar?.configured ? (
+                <>
+                  <p className="hint">{t("Kết nối tài khoản Google của bạn để tạo link Meet và gửi lời mời lịch.")}</p>
+                  <button type="button" className="btn" onClick={connectGoogleCalendar}>{t("Kết nối Google Calendar")}</button>
+                </>
+              ) : googleCalendar ? <p className="alert error">{t("Google Calendar chưa được cấu hình trên máy chủ.")}</p>
+                : <p className="hint">{t("Đang kiểm tra kết nối Google Calendar…")}</p>}
+          </div>
+        )}
         {me.supports.length > 0 && (
           <label>{t("Chủ trì")}
             <select name="organizerId" defaultValue={me.supports[0].id}>
@@ -161,7 +198,9 @@ export function NewMeetingModal({ onClose }: { onClose: () => void }) {
         </fieldset>
         <div className="modal-actions">
           <button type="button" className="btn" onClick={onClose}>{t("Hủy")}</button>
-          <button className="btn primary" disabled={busy}>{busy ? t("Đang gửi…") : t("Gửi thư mời")}</button>
+          <button className="btn primary" disabled={busy || !onlineReady}>
+            {busy ? t("Đang gửi…") : onlineReady ? t("Gửi thư mời") : t("Kết nối Google Calendar trước")}
+          </button>
         </div>
       </form>
     </Modal>
@@ -181,6 +220,11 @@ export function MeetingDetailModal({ meeting, onClose }: { meeting: Meeting; onC
         <dt>{t("Địa điểm")}</dt><dd>{meeting.location || "—"}</dd>
         <dt>{t("Chủ trì")}</dt><dd>{meeting.organizerName}</dd>
       </dl>
+      {meeting.status !== "cancelled" && meeting.isOnline && meeting.googleMeetUrl && (
+        <a className="btn primary meeting-join" href={meeting.googleMeetUrl} target="_blank" rel="noopener noreferrer">
+          {t("Tham gia Google Meet")}
+        </a>
+      )}
       {meeting.agenda && <p className="description">{meeting.agenda}</p>}
       <div className="attendees">
         {meeting.attendees.map((a) => <span key={a.userId} className={`attendee ${a.response}`}>{a.name}<small>{t(responseLabels[a.response])}</small></span>)}

@@ -55,6 +55,8 @@ export type Meeting = {
   title: string;
   agenda: string;
   location: string;
+  isOnline: boolean;
+  googleMeetUrl: string | null;
   startsAt: string;
   endsAt: string;
   status: "scheduled" | "cancelled";

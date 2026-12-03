@@ -25,6 +25,8 @@ public sealed class DeskDb(IMongoDatabase database)
     public IMongoCollection<DeskProject> Projects => database.GetCollection<DeskProject>("projects");
     public IMongoCollection<DeskDocument> Documents => database.GetCollection<DeskDocument>("documents");
     public IMongoCollection<DeskMeeting> Meetings => database.GetCollection<DeskMeeting>("meetings");
+    public IMongoCollection<GoogleCalendarCredential> GoogleCalendarCredentials => database.GetCollection<GoogleCalendarCredential>("google_calendar_credentials");
+    public IMongoCollection<GoogleOAuthState> GoogleOAuthStates => database.GetCollection<GoogleOAuthState>("google_oauth_states");
     public IMongoCollection<DeskApproval> Approvals => database.GetCollection<DeskApproval>("approvals");
     public IMongoCollection<PushToken> PushTokens => database.GetCollection<PushToken>("push_tokens");
     public IMongoCollection<DeskDepartment> Departments => database.GetCollection<DeskDepartment>("departments");
@@ -88,6 +90,10 @@ public sealed class DeskDb(IMongoDatabase database)
             Builders<DeskDocument>.IndexKeys.Ascending(x => x.OrganizationId).Descending(x => x.CreatedAt)));
         await Meetings.Indexes.CreateOneAsync(new CreateIndexModel<DeskMeeting>(
             Builders<DeskMeeting>.IndexKeys.Ascending(x => x.OrganizationId).Ascending(x => x.StartsAt)));
+        await GoogleOAuthStates.Indexes.CreateOneAsync(new CreateIndexModel<GoogleOAuthState>(
+            Builders<GoogleOAuthState>.IndexKeys.Ascending(x => x.StateHash), new CreateIndexOptions { Unique = true }));
+        await GoogleOAuthStates.Indexes.CreateOneAsync(new CreateIndexModel<GoogleOAuthState>(
+            Builders<GoogleOAuthState>.IndexKeys.Ascending(x => x.ExpiresAt), new CreateIndexOptions { ExpireAfter = TimeSpan.Zero }));
         await Approvals.Indexes.CreateOneAsync(new CreateIndexModel<DeskApproval>(
             Builders<DeskApproval>.IndexKeys.Ascending(x => x.OrganizationId).Ascending(x => x.ApproverId).Ascending(x => x.Status)));
     }

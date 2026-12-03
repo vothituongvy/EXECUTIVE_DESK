@@ -49,7 +49,12 @@ public static class ExportEndpoints
                 Line(ics, $"DTSTART:{Utc(meeting.StartsAt)}");
                 Line(ics, $"DTEND:{Utc(meeting.EndsAt > meeting.StartsAt ? meeting.EndsAt : meeting.StartsAt.AddHours(1))}");
                 Line(ics, $"SUMMARY:{Escape(meeting.Title)}");
-                if (!string.IsNullOrWhiteSpace(meeting.Location)) Line(ics, $"LOCATION:{Escape(meeting.Location)}");
+                if (!string.IsNullOrWhiteSpace(meeting.GoogleMeetUrl))
+                {
+                    Line(ics, $"LOCATION:{Escape(meeting.GoogleMeetUrl)}");
+                    Line(ics, $"URL:{Escape(meeting.GoogleMeetUrl)}");
+                }
+                else if (!string.IsNullOrWhiteSpace(meeting.Location)) Line(ics, $"LOCATION:{Escape(meeting.Location)}");
                 if (!string.IsNullOrWhiteSpace(meeting.Agenda)) Line(ics, $"DESCRIPTION:{Escape(meeting.Agenda)}");
                 Line(ics, "END:VEVENT");
             }

@@ -252,9 +252,28 @@ public sealed class DeskMeeting
     public DateTime StartsAt { get; set; }
     public DateTime EndsAt { get; set; }
     public string Minutes { get; set; } = "";
+    public bool IsOnline { get; set; }
+    public string? GoogleMeetUrl { get; set; }
+    public string? GoogleCalendarEventId { get; set; }
+    public string? GoogleCalendarOwnerId { get; set; }
     /// <summary>scheduled | cancelled</summary>
     public string Status { get; set; } = "scheduled";
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+
+public sealed class GoogleCalendarCredential
+{
+    [BsonId] public string UserId { get; set; } = "";
+    public string RefreshTokenEncrypted { get; set; } = "";
+    public DateTime ConnectedAt { get; set; } = DateTime.UtcNow;
+}
+
+public sealed class GoogleOAuthState
+{
+    [BsonId] public string Id { get; set; } = ObjectId.GenerateNewId().ToString();
+    public string StateHash { get; set; } = "";
+    public string UserId { get; set; } = "";
+    public DateTime ExpiresAt { get; set; }
 }
 
 public static class ApprovalStatuses
@@ -316,7 +335,7 @@ public sealed record UpdateProjectRequest(string? Name, string? Description, str
 public sealed record UpdateProfileRequest(string? DisplayName, string? Avatar);
 public sealed record CreateChecklistItemRequest(string? Title);
 public sealed record UpdateChecklistItemRequest(bool Done);
-public sealed record CreateMeetingRequest(string? Title, string? Agenda, string? Location, DateTime StartsAt, DateTime EndsAt, string[]? AttendeeIds, string? OrganizerId);
+public sealed record CreateMeetingRequest(string? Title, string? Agenda, string? Location, DateTime StartsAt, DateTime EndsAt, string[]? AttendeeIds, string? OrganizerId, bool IsOnline = false);
 public sealed record UpdateMeetingRequest(string? Title, string? Agenda, string? Location, DateTime? StartsAt, DateTime? EndsAt, string? Minutes);
 public sealed record MeetingResponseRequest(string? Response);
 public sealed record CreateApprovalRequest(string? Title, string? Description, string? ApproverId, decimal? Amount, DateTime? DueAt);

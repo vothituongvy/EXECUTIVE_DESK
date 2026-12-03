@@ -54,6 +54,8 @@ builder.Services.AddSingleton<Notifier>();
 builder.Services.AddHttpClient("Fcm", client => client.Timeout = TimeSpan.FromSeconds(15));
 builder.Services.AddHttpClient("Cloudinary", client => client.Timeout = TimeSpan.FromSeconds(60));
 builder.Services.AddHttpClient("Email", client => client.Timeout = TimeSpan.FromSeconds(15));
+builder.Services.AddHttpClient("GoogleCalendar", client => client.Timeout = TimeSpan.FromSeconds(20));
+builder.Services.AddSingleton<GoogleCalendarService>();
 
 var redisConnection = builder.Configuration["Redis:ConnectionString"];
 var signalR = builder.Services.AddSignalR();
@@ -215,5 +217,6 @@ app.MapTaskCommentEndpoints();
 app.MapExportEndpoints();
 app.MapTwoFactorEndpoints();
 app.MapDecisionEndpoints();
+app.MapGoogleCalendarEndpoints();
 app.MapHub<OrganizationHub>("/hubs/organization").RequireAuthorization("TenantUser");
 app.Run();

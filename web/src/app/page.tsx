@@ -90,6 +90,9 @@ const sectionTitles: Record<Section, string> = {
 function Workspace({ session, onSession, onSignOut }: { session: Session; onSession: (s: Session) => void; onSignOut: () => void }) {
   const { t } = useLanguage();
   const client = useMemo(() => createClient(session.accessToken, session.organizationId), [session]);
+  const googleCalendarResult = typeof window === "undefined"
+    ? null
+    : new URLSearchParams(window.location.search).get("googleCalendar");
   const notificationStorageKey = `executive-desk-notifications:${session.user.id}`;
   const [notificationSettings, setNotificationSettings] = useState<NotificationSettings>(() => {
     const defaults = { tasks: true, meetings: true, approvals: true, delegations: true };
@@ -112,8 +115,8 @@ function Workspace({ session, onSession, onSignOut }: { session: Session; onSess
   const [home, setHome] = useState<Home | null>(null);
   const [error, setError] = useState("");
   const [tick, setTick] = useState(0);
-  const [section, setSection] = useState<Section>("home");
-  const [openNew, setOpenNew] = useState(false);
+  const [section, setSection] = useState<Section>(googleCalendarResult === "connected" ? "meetings" : "home");
+  const [openNew, setOpenNew] = useState(googleCalendarResult === "connected");
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [activity, setActivity] = useState<Activity[]>([]);
   const [unread, setUnread] = useState(0);
@@ -125,6 +128,22 @@ function Workspace({ session, onSession, onSignOut }: { session: Session; onSess
     setToasts((list) => [...list.slice(-3), { id, text, tone }]);
     setTimeout(() => setToasts((list) => list.filter((t) => t.id !== id)), 5000);
   }, []);
+  useEffect(() => {
+    if (googleCalendarResult) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("googleCalendar");
+      window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+    }
+    if (googleCalendarResult === "connected") {
+      toast("Đã kết nối Google Calendar. Bạn có thể tạo cuộc họp trực tuyến.", "success");
+    } else if (googleCalendarResult === "denied") {
+      toast("Bạn đã hủy kết nối Google Calendar.", "info");
+    } else if (googleCalendarResult === "invalid") {
+      toast("Liên kết Google không hợp lệ hoặc đã hết hạn. Hãy thử kết nối lại.", "error");
+    } else if (googleCalendarResult) {
+      toast("Không thể kết nối Google Calendar. Hãy thử lại hoặc liên hệ quản trị viên.", "error");
+    }
+  }, [googleCalendarResult, toast]);
   useEffect(() => {
     notificationSettingsRef.current = notificationSettings;
     const categories = (Object.keys(notificationSettings) as (keyof NotificationSettings)[]).filter((key) => notificationSettings[key]);

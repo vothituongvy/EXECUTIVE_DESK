@@ -83,6 +83,10 @@
 .meeting-row.cancelled { opacity: .55; }
 .meeting-row .time { display: flex; flex: 0 0 60px; flex-direction: column; padding-left: 10px; border-left: 3px solid var(--primary); font-weight: 600; }
 .meeting-row .time small { color: var(--muted); font-weight: 400; font-size: 12px; }
+.meeting-online-toggle { flex-direction: row; align-items: center; }
+.google-calendar-connect { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 9px; background: #fafbfc; }
+.google-calendar-connect .hint { margin: 0; }
+.meeting-join { align-self: flex-start; }
 .amount { font-weight: 600; white-space: nowrap; }
 
 .empty-state { display: flex; min-height: 140px; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 18px; color: var(--muted); text-align: center; font-size: 14px; }
