@@ -268,8 +268,46 @@ public sealed class GoogleCalendarService
             return JsonDocument.Parse("{}");
         var text = await response.Content.ReadAsStringAsync(cancellationToken);
         if (!response.IsSuccessStatusCode)
-            throw new GoogleCalendarException("Google Calendar không thể hoàn tất yêu cầu. Hãy kết nối lại tài khoản Google và thử lại.");
+        {
+            logger.LogWarning("Google Calendar {Method} trả lỗi {Status}: {Body}", method, (int)response.StatusCode,
+                text.Length > 800 ? text[..800] : text);
+            throw new GoogleCalendarException(DescribeCalendarError((int)response.StatusCode, text));
+        }
         return ParseJson(text);
+    }
+
+    /// <summary>Đổi lỗi của Google Calendar API thành hướng dẫn cụ thể cho người dùng.</summary>
+    private static string DescribeCalendarError(int status, string body)
+    {
+        string reason = "", message = "";
+        try
+        {
+            using var json = JsonDocument.Parse(body);
+            if (json.RootElement.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.Object)
+            {
+                message = GetString(error, "message") ?? "";
+                if (error.TryGetProperty("errors", out var errors) && errors.ValueKind == JsonValueKind.Array && errors.GetArrayLength() > 0)
+                    reason = GetString(errors[0], "reason") ?? "";
+                if (reason.Length == 0) reason = GetString(error, "status") ?? "";
+            }
+        }
+        catch (JsonException)
+        {
+            // Phản hồi không phải JSON: dùng thông báo chung bên dưới.
+        }
+
+        if (reason is "accessNotConfigured" or "SERVICE_DISABLED" || message.Contains("has not been used", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("is disabled", StringComparison.OrdinalIgnoreCase))
+            return "Google Calendar API chưa được bật trong project Google Cloud chứa OAuth Client. Vào APIs & Services → Library → Google Calendar API → Enable (đúng project), chờ vài phút rồi thử lại.";
+        if (reason is "insufficientPermissions" or "ACCESS_TOKEN_SCOPE_INSUFFICIENT" || message.Contains("insufficient", StringComparison.OrdinalIgnoreCase))
+            return "Tài khoản Google chưa cấp quyền quản lý lịch. Hãy bấm Kết nối Google Calendar lại và tick ô cho phép xem/sửa sự kiện lịch.";
+        if (status == 401)
+            return "Phiên kết nối Google đã hết hạn. Hãy bấm Kết nối Google Calendar lại.";
+        if (reason is "invalid" or "badRequest" && message.Length > 0)
+            return $"Google Calendar từ chối dữ liệu cuộc họp: {message}";
+        if (reason is "rateLimitExceeded" or "userRateLimitExceeded" or "quotaExceeded")
+            return "Google Calendar đang giới hạn số yêu cầu. Hãy thử lại sau ít phút.";
+        return $"Google Calendar không thể hoàn tất yêu cầu ({status}{(message.Length > 0 ? $": {message}" : "")}).";
     }
 
     private static async Task<HttpResponseMessage> SendAsync(HttpClient client, HttpRequestMessage request, CancellationToken cancellationToken)
