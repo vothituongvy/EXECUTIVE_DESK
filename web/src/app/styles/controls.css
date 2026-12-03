@@ -45,6 +45,10 @@ fieldset.picker legend { padding: 0 6px; color: var(--ink-2); font-size: 14px; f
 .check-line:hover { background: var(--hover); }
 .check-line input { width: 16px; min-height: 16px; flex: 0 0 auto; accent-color: var(--primary); }
 .check-line small { margin-left: auto; color: var(--muted); font-size: 12px; font-weight: 400; }
+.picker-list .check-line { min-width: 0; }
+.picker-list .meeting-attendee-info { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 2px; }
+.picker-list .meeting-attendee-info strong { overflow-wrap: anywhere; line-height: 1.35; }
+.picker-list .meeting-attendee-info small { max-width: 100%; margin: 0; overflow-wrap: anywhere; }
 .check-line.disabled { opacity: .45; cursor: not-allowed; }
 .date-filter { display: flex; flex-wrap: wrap; gap: 10px; margin: 8px 0 14px; }
 .date-filter label { min-width: 170px; }

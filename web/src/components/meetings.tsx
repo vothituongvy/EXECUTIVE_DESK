@@ -165,7 +165,12 @@ export function NewMeetingModal({ onClose }: { onClose: () => void }) {
         {isOnline && (
           <div className="google-calendar-connect">
             {googleCalendarError ? <p className="alert error">{googleCalendarError}</p>
-              : googleCalendar?.connected ? <p className="hint">{t("Google Calendar đã được kết nối. Link Meet sẽ được tạo tự động.")}</p>
+              : googleCalendar?.connected ? (
+                <>
+                  <p className="hint">{t("Google Calendar đã được kết nối. Link Meet sẽ được tạo tự động.")}</p>
+                  <button type="button" className="btn" onClick={connectGoogleCalendar}>{t("Kết nối lại Google Calendar")}</button>
+                </>
+              )
               : googleCalendar?.configured ? (
                 <>
                   <p className="hint">{t("Kết nối tài khoản Google của bạn để tạo link Meet và gửi lời mời lịch.")}</p>
@@ -191,7 +196,10 @@ export function NewMeetingModal({ onClose }: { onClose: () => void }) {
             {visible.map((p) => (
               <label key={p.id} className="check-line">
                 <input type="checkbox" checked={attendees.includes(p.id)} onChange={(e) => setAttendees((list) => e.target.checked ? [...list, p.id] : list.filter((x) => x !== p.id))} />
-                <span>{p.name}</span><small>{t(p.position || p.department)}</small>
+                <span className="meeting-attendee-info">
+                  <strong>{p.name}</strong>
+                  <small>{t(p.position || p.department)}</small>
+                </span>
               </label>
             ))}
           </div>
