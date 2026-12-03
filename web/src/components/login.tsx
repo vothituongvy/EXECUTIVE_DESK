@@ -5,7 +5,7 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { ApiError, apiUrl, publicGet, publicPost, savePlatformSession, saveSession, Session, WebLoginResult } from "@/lib/api";
 import { Icon, IconName } from "./icons";
-import { useLanguage } from "@/lib/i18n";
+import { LanguageSwitch, useLanguage } from "@/lib/i18n";
 
 type DemoAccounts = { password: string; accounts: { email: string; name: string; position: string; description: string }[] };
 
@@ -91,6 +91,7 @@ export function LoginScreen({ onSignedIn, inviteToken, resetToken = null, onRese
       </section>
 
       <section className="login-panel">
+        <div className="login-language"><LanguageSwitch /></div>
         {resetToken || forgot ? (
           <RecoveryCard resetToken={resetToken} initialEmail={email}
             onBack={() => { setForgot(false); onResetDone?.(); }} />

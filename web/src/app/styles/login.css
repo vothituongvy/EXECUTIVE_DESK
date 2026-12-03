@@ -10,6 +10,7 @@
 .login-brand li strong { font-size: 15px; font-weight: 600; }
 .login-brand li small { color: #b9c4d3; font-size: 14px; }
 .login-panel { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 40px 24px; background: var(--canvas); }
+.login-language { position: absolute; top: 24px; right: 24px; z-index: 1; }
 .login-card { width: min(100%, 440px); padding: 32px; border: 1px solid var(--line); border-radius: 12px; background: #fff; box-shadow: var(--shadow); }
 .login-card h2 { margin: 4px 0 6px; font-size: 24px; font-weight: 600; }
 .login-card > .muted { margin-bottom: 22px; }
