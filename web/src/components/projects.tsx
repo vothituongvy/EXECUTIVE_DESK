@@ -18,7 +18,19 @@ export function ProjectsPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Project | null>(null);
-  const projects = useResource(() => client.get<Project[]>(`/projects?archived=${archived}`), [archived]);
+  const [dateField, setDateField] = useState<"created" | "due">("created");
+  const [createdFrom, setCreatedFrom] = useState("");
+  const [createdTo, setCreatedTo] = useState("");
+  const projects = useResource(() => {
+    const params = new URLSearchParams({ archived: String(archived), dateField });
+    if (createdFrom) params.set("from", `${createdFrom}T00:00:00Z`);
+    if (createdTo) {
+      const exclusiveTo = new Date(`${createdTo}T00:00:00Z`);
+      exclusiveTo.setUTCDate(exclusiveTo.getUTCDate() + 1);
+      params.set("to", exclusiveTo.toISOString());
+    }
+    return client.get<Project[]>(`/projects?${params}`);
+  }, [archived, dateField, createdFrom, createdTo]);
   const selected = projects.data?.find((project) => project.id === selectedId) ?? null;
 
   async function setArchivedState(project: Project, next: boolean) {
@@ -44,6 +56,16 @@ export function ProjectsPage() {
                 {can("tasks.create") && <button className="btn primary" onClick={() => setCreating(true)}><Icon name="plus" />{t("Tạo dự án")}</button>}
               </div>
             } />
+          <div className="date-filter">
+            <label>{t("Lọc theo")}
+              <select value={dateField} onChange={(event) => setDateField(event.target.value as "created" | "due")}>
+                <option value="created">{t("Ngày tạo")}</option>
+                <option value="due">{t("Hạn dự án")}</option>
+              </select>
+            </label>
+            <label>{t("Từ ngày")}<input type="date" value={createdFrom} onChange={(event) => setCreatedFrom(event.target.value)} /></label>
+            <label>{t("Đến ngày")}<input type="date" value={createdTo} onChange={(event) => setCreatedTo(event.target.value)} /></label>
+          </div>
           {projects.error && <ErrorBox message={projects.error} onRetry={projects.reload} />}
           {projects.loading && !projects.data ? <Loading /> : projects.data?.length ? (
             <div className="project-grid">
@@ -107,10 +129,19 @@ function ProjectBoard({ project, onBack }: { project: Project; onBack: () => voi
   const [creatingTask, setCreatingTask] = useState(false);
   const [selectedTask, setSelectedTask] = useState<TaskItem | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
-  const tasks = useResource(
-    () => client.get<{ items: TaskItem[] }>(`/tasks?view=all&status=&projectId=${encodeURIComponent(project.id)}`),
-    [project.id],
-  );
+  const [dateField, setDateField] = useState<"created" | "due">("created");
+  const [createdFrom, setCreatedFrom] = useState("");
+  const [createdTo, setCreatedTo] = useState("");
+  const tasks = useResource(() => {
+    const params = new URLSearchParams({ view: "all", status: "", projectId: project.id, dateField });
+    if (createdFrom) params.set("from", `${createdFrom}T00:00:00Z`);
+    if (createdTo) {
+      const exclusiveTo = new Date(`${createdTo}T00:00:00Z`);
+      exclusiveTo.setUTCDate(exclusiveTo.getUTCDate() + 1);
+      params.set("to", exclusiveTo.toISOString());
+    }
+    return client.get<{ items: TaskItem[] }>(`/tasks?${params}`);
+  }, [project.id, dateField, createdFrom, createdTo]);
 
   async function moveTask(taskId: string, status: TaskItem["status"]) {
     if (project.archived) return;
@@ -135,6 +166,17 @@ function ProjectBoard({ project, onBack }: { project: Project; onBack: () => voi
       <div className="project-board-meta"><span>{project.department || t("Toàn tổ chức")}</span>{project.dueAt && <span>{t("Hạn dự án")}: {formatDate(project.dueAt, false, language)}</span>}</div>
       {tasks.error && <ErrorBox message={tasks.error} onRetry={tasks.reload} />}
       {tasks.loading && !tasks.data ? <Loading /> : (
+        <>
+        <div className="date-filter">
+          <label>{t("Lọc theo")}
+            <select value={dateField} onChange={(event) => setDateField(event.target.value as "created" | "due")}>
+              <option value="created">{t("Ngày tạo")}</option>
+              <option value="due">{t("Hạn hoàn thành")}</option>
+            </select>
+          </label>
+          <label>{t("Từ ngày")}<input type="date" value={createdFrom} onChange={(event) => setCreatedFrom(event.target.value)} /></label>
+          <label>{t("Đến ngày")}<input type="date" value={createdTo} onChange={(event) => setCreatedTo(event.target.value)} /></label>
+        </div>
         <div className="kanban-board">
           {columns.map((status) => {
             const items = tasks.data?.items.filter((task) => task.status === status) ?? [];
@@ -164,6 +206,7 @@ function ProjectBoard({ project, onBack }: { project: Project; onBack: () => voi
             );
           })}
         </div>
+        </>
       )}
       {creatingTask && <NewTaskModal projectId={project.id} onClose={() => setCreatingTask(false)} />}
       {selectedTask && <TaskDetailModal task={selectedTask} onClose={() => setSelectedTask(null)} />}

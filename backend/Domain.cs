@@ -193,6 +193,7 @@ public sealed class DeskTask
     /// <summary>Người giao việc thực tế (VD: trợ lý tạo việc thay CEO thì RequestedBy = CEO).</summary>
     public string RequestedBy { get; set; } = "";
     public string AssigneeId { get; set; } = "";
+    public string[] AssigneeIds { get; set; } = [];
     public string[] WatcherIds { get; set; } = [];
     public string Department { get; set; } = "";
     public string? ProjectId { get; set; }
@@ -308,8 +309,8 @@ public sealed record AssignRolesRequest(string[]? RoleIds);
 public sealed record UpdateMemberRequest(string? Department, string? Position, string? Status, string[]? SupportsUserIds);
 public sealed record CreateInvitationRequest(string? Email, string? DisplayName, string? Department, string? Position, string? Kind, string[]? RoleIds);
 public sealed record CreateDelegationRequest(string? DelegateUserId, string[]? Permissions, DateTime StartsAt, DateTime EndsAt, string? Reason);
-public sealed record CreateTaskRequest(string? Title, string? Description, string? AssigneeId, DateTime? DueAt, string? Priority, string? RequestedBy, string[]? WatcherIds, string? ProjectId, string? Recurrence = null);
-public sealed record UpdateTaskRequest(string? Title, string? Description, string? AssigneeId, DateTime? DueAt, string? Priority, string? Status, string? ProjectId, string? Recurrence = null);
+public sealed record CreateTaskRequest(string? Title, string? Description, string? AssigneeId, DateTime? DueAt, string? Priority, string? RequestedBy, string[]? WatcherIds, string? ProjectId, string? Recurrence = null, string[]? AssigneeIds = null);
+public sealed record UpdateTaskRequest(string? Title, string? Description, string? AssigneeId, DateTime? DueAt, string? Priority, string? Status, string? ProjectId, string? Recurrence = null, string[]? AssigneeIds = null);
 public sealed record CreateProjectRequest(string? Name, string? Description, string? Department, DateTime? DueAt, string? ManagerId = null, string[]? MemberIds = null);
 public sealed record UpdateProjectRequest(string? Name, string? Description, string? Department, DateTime? DueAt, bool? Archived, string? ManagerId = null, string[]? MemberIds = null);
 public sealed record UpdateProfileRequest(string? DisplayName, string? Avatar);

@@ -44,19 +44,21 @@ public static class DecisionAnalytics
 
         var now = DateTime.UtcNow;
         var since = now.AddDays(-90);
-        var open = await db.Tasks.Find(x => x.OrganizationId == ctx.OrganizationId && ids.Contains(x.AssigneeId)
+        var open = await db.Tasks.Find(x => x.OrganizationId == ctx.OrganizationId
+                && (ids.Contains(x.AssigneeId) || x.AssigneeIds.Any(id => ids.Contains(id)))
                 && x.Status != TaskStatuses.Done)
-            .Project(x => new { x.AssigneeId, x.DueAt, x.Priority, x.Status }).ToListAsync();
-        var done = await db.Tasks.Find(x => x.OrganizationId == ctx.OrganizationId && ids.Contains(x.AssigneeId)
+            .Project(x => new { x.AssigneeId, x.AssigneeIds, x.DueAt, x.Priority, x.Status }).ToListAsync();
+        var done = await db.Tasks.Find(x => x.OrganizationId == ctx.OrganizationId
+                && (ids.Contains(x.AssigneeId) || x.AssigneeIds.Any(id => ids.Contains(id)))
                 && x.Status == TaskStatuses.Done && x.CompletedAt >= since)
-            .Project(x => new { x.AssigneeId, x.DueAt, x.CompletedAt }).ToListAsync();
+            .Project(x => new { x.AssigneeId, x.AssigneeIds, x.DueAt, x.CompletedAt }).ToListAsync();
         var names = await db.NamesAsync(ids);
 
         var result = new List<WorkloadItem>();
         foreach (var member in candidates)
         {
-            var mine = open.Where(x => x.AssigneeId == member.UserId).ToList();
-            var completed = done.Where(x => x.AssigneeId == member.UserId).ToList();
+            var mine = open.Where(x => (x.AssigneeIds.Length > 0 ? x.AssigneeIds : [x.AssigneeId]).Contains(member.UserId)).ToList();
+            var completed = done.Where(x => (x.AssigneeIds.Length > 0 ? x.AssigneeIds : [x.AssigneeId]).Contains(member.UserId)).ToList();
             var openCount = mine.Count;
             var overdue = mine.Count(x => x.DueAt < now);
             var dueSoon = mine.Count(x => x.DueAt >= now && x.DueAt < now.AddDays(7));
@@ -105,8 +107,9 @@ public static class DecisionAnalytics
                 & Builders<DeskTask>.Filter.Ne(x => x.Status, TaskStatuses.Done))
             .Limit(1000).ToListAsync();
         var now = DateTime.UtcNow;
-        var openByAssignee = tasks.GroupBy(x => x.AssigneeId).ToDictionary(g => g.Key, g => g.Count());
-        var names = await db.NamesAsync(tasks.Select(x => x.AssigneeId));
+        var openByAssignee = tasks.SelectMany(x => WorkEndpoints.TaskAssignees(x).Distinct().Select(id => (id, x)))
+            .GroupBy(x => x.id).ToDictionary(g => g.Key, g => g.Count());
+        var names = await db.NamesAsync(tasks.SelectMany(WorkEndpoints.TaskAssignees));
 
         var items = new List<RiskItem>();
         foreach (var task in tasks)
@@ -135,20 +138,21 @@ public static class DecisionAnalytics
             .Where(x => x.Overdue + x.Blocked + x.DueSoon > 0)
             .OrderByDescending(x => x.Score).Take(10).ToArray();
 
-        var workload = tasks.GroupBy(x => x.AssigneeId)
+        var workload = tasks.SelectMany(task => WorkEndpoints.TaskAssignees(task).Distinct().Select(id => (id, task)))
+            .GroupBy(x => x.id)
             .Select(g =>
             {
                 var open = g.Count();
-                var overdue = g.Count(x => x.DueAt < now);
-                var dueSoon = g.Count(x => x.DueAt >= now && x.DueAt < now.AddDays(7));
-                var high = g.Count(x => x.Priority is "high" or "urgent");
-                var blocked = g.Count(x => x.Status == TaskStatuses.Blocked);
+                var overdue = g.Count(x => x.task.DueAt < now);
+                var dueSoon = g.Count(x => x.task.DueAt >= now && x.task.DueAt < now.AddDays(7));
+                var high = g.Count(x => x.task.Priority is "high" or "urgent");
+                var blocked = g.Count(x => x.task.Status == TaskStatuses.Blocked);
                 var load = Load(open, overdue, dueSoon, high, blocked);
                 var level = LoadLevel(open, overdue);
                 var reasons = new List<string> { $"{open} việc mở" };
                 if (overdue > 0) reasons.Add($"{overdue} trễ hạn");
                 if (dueSoon > 0) reasons.Add($"{dueSoon} đến hạn trong 7 ngày");
-                return new WorkloadItem(g.Key, names.GetValueOrDefault(g.Key, ""), g.First().Department, "",
+                return new WorkloadItem(g.Key, names.GetValueOrDefault(g.Key, ""), g.First().task.Department, "",
                     open, overdue, dueSoon, high, blocked, 0, null, Math.Round(load, 1), Suitability(load, null), level, reasons.ToArray());
             })
             .OrderByDescending(x => x.Load).Take(20).ToArray();

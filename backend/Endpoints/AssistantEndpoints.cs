@@ -244,7 +244,7 @@ internal sealed class InternalAssistant(MemberContext ctx, DeskDb db, bool engli
     {
         var f = Builders<DeskTask>.Filter;
         var tasks = await db.Tasks.Find(WorkEndpoints.TaskVisibility(ctx, ctx.Scope("tasks.view"))
-                & f.Eq(x => x.AssigneeId, ctx.UserId)
+                & WorkEndpoints.AssigneeFilter(f, [ctx.UserId])
                 & f.Ne(x => x.Status, TaskStatuses.Done))
             .Limit(200).ToListAsync();
         return tasks.OrderBy(x => x.DueAt ?? DateTime.MaxValue).ToList();

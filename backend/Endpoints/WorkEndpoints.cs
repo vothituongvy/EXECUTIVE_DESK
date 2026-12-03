@@ -27,11 +27,11 @@ public static class WorkEndpoints
 
             var t = Builders<DeskTask>.Filter;
             var open = t.Eq(x => x.OrganizationId, organizationId) & t.Ne(x => x.Status, TaskStatuses.Done);
-            var mine = await db.Tasks.Find(open & t.Eq(x => x.AssigneeId, ctx.UserId)).Limit(200).ToListAsync();
+            var mine = await db.Tasks.Find(open & AssigneeFilter(t, [ctx.UserId])).Limit(200).ToListAsync();
             var people = ctx.People;
             var followUps = await db.Tasks.Find(open
                     & (t.In(x => x.CreatedBy, people) | t.In(x => x.RequestedBy, people))
-                    & t.Nin(x => x.AssigneeId, people))
+                    & !AssigneeFilter(t, people))
                 .Limit(200).ToListAsync();
 
             var m = Builders<DeskMeeting>.Filter;
@@ -80,21 +80,36 @@ public static class WorkEndpoints
 
         // ═════════════ CÔNG VIỆC ═════════════
         // view: mine (giao cho tôi) | assigned_by_me (tôi/lãnh đạo tôi hỗ trợ giao) | all (toàn bộ trong phạm vi quyền)
-        org.MapGet("/tasks", async (string organizationId, string? view, string? status, string? q, string? projectId, ClaimsPrincipal principal,
+        org.MapGet("/tasks", async (string organizationId, string? view, string? status, string? q, string? projectId,
+            DateTime? from, DateTime? to, string? dateField, ClaimsPrincipal principal,
             AccessControl access, DeskDb db) =>
         {
             var ctx = await access.ForRequestAsync(principal, organizationId);
             if (ctx is null) return NotMember();
             var scope = ctx.Scope("tasks.view");
             if (scope == DataScope.None) return Denied();
+            if (from is not null && to is not null && from.Value >= to.Value)
+                return Invalid("Ngày bắt đầu phải trước ngày kết thúc.");
+            if (dateField is not null && dateField is not ("created" or "due"))
+                return Invalid("Trường ngày lọc không hợp lệ.");
 
             var t = Builders<DeskTask>.Filter;
             var filter = TaskVisibility(ctx, scope);
-            if (view == "mine") filter &= t.Eq(x => x.AssigneeId, ctx.UserId);
-            else if (view == "assigned_by_me") filter &= (t.In(x => x.CreatedBy, ctx.People) | t.In(x => x.RequestedBy, ctx.People)) & t.Ne(x => x.AssigneeId, ctx.UserId);
+            if (view == "mine") filter &= AssigneeFilter(t, [ctx.UserId]);
+            else if (view == "assigned_by_me") filter &= (t.In(x => x.CreatedBy, ctx.People) | t.In(x => x.RequestedBy, ctx.People)) & !AssigneeFilter(t, [ctx.UserId]);
             if (status == "open") filter &= t.Ne(x => x.Status, TaskStatuses.Done);
             else if (!string.IsNullOrEmpty(status) && TaskStatuses.All.Contains(status)) filter &= t.Eq(x => x.Status, status);
             if (!string.IsNullOrWhiteSpace(projectId)) filter &= t.Eq(x => x.ProjectId, projectId);
+            if (dateField == "due")
+            {
+                if (from is not null) filter &= t.Gte(x => x.DueAt, from.Value.ToUniversalTime());
+                if (to is not null) filter &= t.Lt(x => x.DueAt, to.Value.ToUniversalTime());
+            }
+            else
+            {
+                if (from is not null) filter &= t.Gte(x => x.CreatedAt, from.Value.ToUniversalTime());
+                if (to is not null) filter &= t.Lt(x => x.CreatedAt, to.Value.ToUniversalTime());
+            }
             if (!string.IsNullOrWhiteSpace(q))
                 filter &= t.Regex(x => x.Title, new MongoDB.Bson.BsonRegularExpression(System.Text.RegularExpressions.Regex.Escape(q.Trim()), "i"));
 
@@ -118,9 +133,13 @@ public static class WorkEndpoints
             var title = Trim(request.Title, 200);
             if (title.Length < 2) return Invalid("Tiêu đề công việc cần ít nhất 2 ký tự.");
 
-            var assigneeId = string.IsNullOrWhiteSpace(request.AssigneeId) ? ctx.UserId : request.AssigneeId;
-            var assignee = await db.ActiveMemberAsync(organizationId, assigneeId);
-            if (assignee is null || assignee.Kind == MemberKinds.Guest) return Invalid("Người nhận việc phải là thành viên nội bộ đang hoạt động.");
+            var assigneeIds = NormalizeAssignees(request.AssigneeIds, request.AssigneeId, ctx.UserId);
+            if (assigneeIds.Length > 20) return Invalid("Mỗi công việc có thể có tối đa 20 người thực hiện.");
+            var assignees = await db.Memberships.Find(x => x.OrganizationId == organizationId
+                && assigneeIds.Contains(x.UserId) && x.Status == MemberStatuses.Active && x.Kind == MemberKinds.Member).ToListAsync();
+            if (assignees.Count != assigneeIds.Length) return Invalid("Người thực hiện phải là thành viên nội bộ đang hoạt động.");
+            var assigneeId = assigneeIds[0];
+            var assignee = assignees.Single(x => x.UserId == assigneeId);
             DeskProject? project = null;
             if (!string.IsNullOrWhiteSpace(request.ProjectId))
             {
@@ -129,20 +148,23 @@ public static class WorkEndpoints
                 var projectPeople = ProjectEndpoints.PeopleOf(project).ToHashSet();
                 if (!Covers(ctx.Scope("tasks.create"), ctx, project.Department, [project.CreatedBy]) && !projectPeople.Contains(ctx.UserId))
                     return Denied("Bạn không có quyền tạo việc trong dự án này.");
-                if (!string.IsNullOrEmpty(project.Department) && project.Department != assignee.Department && !projectPeople.Contains(assigneeId))
+                if (assignees.Any(person => !string.IsNullOrEmpty(project.Department)
+                    && project.Department != person.Department && !projectPeople.Contains(person.UserId)))
                     return Invalid("Người nhận việc phải thuộc phòng ban của dự án hoặc là thành viên dự án.");
             }
             // Quản lý / người tạo dự án được giao việc trong dự án cho thành viên dự án (kể cả khác phòng ban).
-            var leadsProject = project is not null && (project.ManagerId == ctx.UserId || project.CreatedBy == ctx.UserId)
-                && ProjectEndpoints.PeopleOf(project).Contains(assigneeId);
-            if (assigneeId != ctx.UserId && !leadsProject && !CoversMember(ctx.Scope("tasks.assign"), ctx, assignee))
+            var leadsProject = project is not null && (project.ManagerId == ctx.UserId || project.CreatedBy == ctx.UserId);
+            if (assignees.Any(person => person.UserId != ctx.UserId
+                && !(leadsProject && ProjectEndpoints.PeopleOf(project!).Contains(person.UserId))
+                && !CoversMember(ctx.Scope("tasks.assign"), ctx, person)))
                 return Denied("Bạn không có quyền giao việc cho người này.");
 
             var requestedBy = string.IsNullOrWhiteSpace(request.RequestedBy) ? ctx.UserId : request.RequestedBy;
             if (requestedBy != ctx.UserId && !ctx.SupportsUserIds.Contains(requestedBy))
                 return Denied("Bạn chỉ tạo việc thay cho lãnh đạo mà mình hỗ trợ.");
 
-            var watchers = (request.WatcherIds ?? []).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct().Take(20).ToArray();
+            var watchers = (request.WatcherIds ?? []).Where(x => !string.IsNullOrWhiteSpace(x))
+                .Except(assigneeIds).Distinct().Take(20).ToArray();
             if (watchers.Length > 0 && await db.Memberships.CountDocumentsAsync(x =>
                     x.OrganizationId == organizationId && watchers.Contains(x.UserId) && x.Status == MemberStatuses.Active) != watchers.Length)
                 return Invalid("Người theo dõi phải là thành viên đang hoạt động.");
@@ -155,6 +177,7 @@ public static class WorkEndpoints
                 CreatedBy = ctx.UserId,
                 RequestedBy = requestedBy,
                 AssigneeId = assigneeId,
+                AssigneeIds = assigneeIds,
                 WatcherIds = watchers,
                 Department = assignee.Department,
                 ProjectId = project?.Id,
@@ -166,8 +189,8 @@ public static class WorkEndpoints
             await db.Tasks.InsertOneAsync(task);
             await audit.WriteAsync(organizationId, ctx.UserId, "task.created", task.Id, task.Title);
             var names = await db.NamesAsync(TaskPeople(task));
-            if (assigneeId != ctx.UserId)
-                await notifier.ToUsersAsync(organizationId, [assigneeId, .. watchers], "task.assigned", TaskDto(task, ctx, names));
+            if (assigneeIds.Any(id => id != ctx.UserId))
+                await notifier.ToUsersAsync(organizationId, assigneeIds.Concat(watchers), "task.assigned", TaskDto(task, ctx, names));
             return Results.Created($"/api/organizations/{organizationId}/tasks/{task.Id}", TaskDto(task, ctx, names));
         });
 
@@ -221,24 +244,42 @@ public static class WorkEndpoints
                         if (project is null) return Invalid("Dự án không tồn tại hoặc đã lưu trữ.");
                         if (!Covers(ctx.Scope("tasks.update"), ctx, project.Department, [project.CreatedBy]))
                             return Denied("Bạn không có quyền chuyển công việc vào dự án này.");
-                        if (!string.IsNullOrEmpty(project.Department) && project.Department != task.Department
-                            && !ProjectEndpoints.PeopleOf(project).Contains(task.AssigneeId))
+                        var projectPeople = ProjectEndpoints.PeopleOf(project).ToHashSet();
+                        var taskAssignees = TaskAssignees(task).ToArray();
+                        var assignedMembers = await db.Memberships.Find(x => x.OrganizationId == organizationId
+                            && taskAssignees.Contains(x.UserId) && x.Status == MemberStatuses.Active).ToListAsync();
+                        if (!string.IsNullOrEmpty(project.Department) && assignedMembers.Any(person =>
+                            person.Department != project.Department && !projectPeople.Contains(person.UserId)))
                             return Invalid("Người thực hiện phải thuộc phòng ban của dự án hoặc là thành viên dự án.");
                         task.ProjectId = project.Id;
                     }
                 }
                 changes.Add("details");
             }
-            if (request.AssigneeId is not null && request.AssigneeId != task.AssigneeId)
+            if (request.AssigneeId is not null || request.AssigneeIds is not null)
             {
                 if (!caps.CanReassign) return Denied("Bạn không có quyền chuyển người thực hiện.");
-                var assignee = await db.ActiveMemberAsync(organizationId, request.AssigneeId);
-                if (assignee is null || assignee.Kind == MemberKinds.Guest) return Invalid("Người nhận việc không hợp lệ.");
-                if (request.AssigneeId != ctx.UserId && !CoversMember(ctx.Scope("tasks.assign"), ctx, assignee))
+                var nextAssigneeIds = NormalizeAssignees(request.AssigneeIds, request.AssigneeId,
+                    request.AssigneeIds is null ? task.AssigneeId : ctx.UserId);
+                if (nextAssigneeIds.Length > 20) return Invalid("Mỗi công việc có thể có tối đa 20 người thực hiện.");
+                var nextAssignees = await db.Memberships.Find(x => x.OrganizationId == organizationId
+                    && nextAssigneeIds.Contains(x.UserId) && x.Status == MemberStatuses.Active
+                    && x.Kind == MemberKinds.Member).ToListAsync();
+                if (nextAssignees.Count != nextAssigneeIds.Length) return Invalid("Người thực hiện không hợp lệ.");
+                if (nextAssignees.Any(person => person.UserId != ctx.UserId
+                    && !CoversMember(ctx.Scope("tasks.assign"), ctx, person)))
                     return Denied("Bạn không có quyền giao việc cho người này.");
-                task.AssigneeId = request.AssigneeId;
-                task.Department = assignee.Department;
-                changes.Add("assignee");
+                var leadProject = task.ProjectId is not null
+                    ? await db.Projects.Find(x => x.OrganizationId == organizationId && x.Id == task.ProjectId).FirstOrDefaultAsync()
+                    : null;
+                if (leadProject is not null && nextAssignees.Any(person => !string.IsNullOrEmpty(leadProject.Department)
+                    && leadProject.Department != person.Department
+                    && !ProjectEndpoints.PeopleOf(leadProject).Contains(person.UserId)))
+                    return Invalid("Người thực hiện phải thuộc phòng ban của dự án hoặc là thành viên dự án.");
+                task.AssigneeIds = nextAssigneeIds;
+                task.AssigneeId = nextAssigneeIds[0];
+                task.Department = nextAssignees[0].Department;
+                changes.Add("assignees");
             }
             if (changes.Count == 0) return Invalid("Không có thay đổi.");
 
@@ -263,6 +304,7 @@ public static class WorkEndpoints
                     CreatedBy = task.CreatedBy,
                     RequestedBy = task.RequestedBy,
                     AssigneeId = task.AssigneeId,
+                    AssigneeIds = TaskAssignees(task).ToArray(),
                     WatcherIds = task.WatcherIds,
                     Department = task.Department,
                     ProjectId = task.ProjectId,
@@ -275,8 +317,8 @@ public static class WorkEndpoints
                 // Việc cũ đã xong thì không lặp nữa (tránh tạo trùng khi mở lại rồi hoàn thành lần nữa).
                 await db.Tasks.UpdateOneAsync(x => x.Id == task.Id, Builders<DeskTask>.Update.Set(x => x.Recurrence, "none"));
                 await audit.WriteAsync(organizationId, ctx.UserId, "task.recurred", next.Id, next.Title);
-                if (next.AssigneeId != ctx.UserId)
-                    await notifier.ToUsersAsync(organizationId, [next.AssigneeId], "task.assigned",
+                if (TaskAssignees(next).Any(id => id != ctx.UserId))
+                    await notifier.ToUsersAsync(organizationId, TaskAssignees(next), "task.assigned",
                         TaskDto(next, ctx, await db.NamesAsync(TaskPeople(next))));
             }
             return Results.Ok(dto);
@@ -656,14 +698,31 @@ public static class WorkEndpoints
         _ => due.AddDays(1)
     };
 
+    internal static IEnumerable<string> TaskAssignees(DeskTask task) =>
+        task.AssigneeIds.Length > 0 ? task.AssigneeIds : [task.AssigneeId];
+
+    internal static FilterDefinition<DeskTask> AssigneeFilter(FilterDefinitionBuilder<DeskTask> filter, IEnumerable<string> userIds)
+    {
+        var ids = userIds.Distinct().ToArray();
+        return filter.In(x => x.AssigneeId, ids) | filter.AnyIn(x => x.AssigneeIds, ids);
+    }
+
+    private static string[] NormalizeAssignees(string[]? assigneeIds, string? assigneeId, string fallbackId)
+    {
+        var ids = (assigneeIds is { Length: > 0 } ? assigneeIds : [assigneeId ?? fallbackId])
+            .Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct().ToArray();
+        return ids.Length > 0 ? ids : [fallbackId];
+    }
+
     internal static IEnumerable<string> TaskPeople(DeskTask task) =>
-        new[] { task.AssigneeId, task.CreatedBy, task.RequestedBy }.Concat(task.WatcherIds).Where(x => !string.IsNullOrEmpty(x)).Distinct();
+        TaskAssignees(task).Concat([task.CreatedBy, task.RequestedBy]).Concat(task.WatcherIds)
+            .Where(x => !string.IsNullOrEmpty(x)).Distinct();
 
     public static FilterDefinition<DeskTask> TaskVisibility(MemberContext ctx, DataScope scope)
     {
         var f = Builders<DeskTask>.Filter;
         var people = ctx.People;
-        var involved = f.In(x => x.AssigneeId, people) | f.In(x => x.CreatedBy, people)
+        var involved = AssigneeFilter(f, people) | f.In(x => x.CreatedBy, people)
             | f.In(x => x.RequestedBy, people) | f.AnyIn(x => x.WatcherIds, people);
         var inOrg = f.Eq(x => x.OrganizationId, ctx.OrganizationId);
         return scope switch
@@ -671,7 +730,7 @@ public static class WorkEndpoints
             DataScope.Organization => inOrg,
             DataScope.Department => inOrg & (f.Eq(x => x.Department, ctx.Department) | involved),
             DataScope.Assigned => inOrg & involved,
-            DataScope.Own => inOrg & (f.Eq(x => x.AssigneeId, ctx.UserId) | f.Eq(x => x.CreatedBy, ctx.UserId)),
+            DataScope.Own => inOrg & (AssigneeFilter(f, [ctx.UserId]) | f.Eq(x => x.CreatedBy, ctx.UserId)),
             _ => inOrg & f.Eq(x => x.Id, "__none__")
         };
     }
@@ -682,7 +741,7 @@ public static class WorkEndpoints
     {
         var people = TaskPeople(task).ToArray();
         var isOwnerSide = ctx.People.Contains(task.CreatedBy) || ctx.People.Contains(task.RequestedBy);
-        var isAssignee = ctx.People.Contains(task.AssigneeId);
+        var isAssignee = TaskAssignees(task).Any(ctx.People.Contains);
         var managerUpdate = ctx.Scope("tasks.update") >= DataScope.Department && Covers(ctx.Scope("tasks.update"), ctx, task.Department, people);
         var canEdit = isOwnerSide || managerUpdate;
         return new TaskCaps(
@@ -706,7 +765,9 @@ public static class WorkEndpoints
             task.Id, task.Title, task.Description, task.Status, task.Priority, task.DueAt, task.Department,
             task.ProjectId, checklist = task.Checklist, task.Recurrence,
             task.AssigneeId, task.CreatedBy, task.RequestedBy, task.CreatedAt, task.UpdatedAt, task.CompletedAt,
-            assigneeName = names.GetValueOrDefault(task.AssigneeId, ""),
+            assigneeName = string.Join(", ", TaskAssignees(task).Select(id => names.GetValueOrDefault(id, ""))),
+            assigneeIds = TaskAssignees(task),
+            assignees = TaskAssignees(task).Select(id => new { id, name = names.GetValueOrDefault(id, "") }),
             requestedByName = names.GetValueOrDefault(task.RequestedBy, ""),
             createdByName = names.GetValueOrDefault(task.CreatedBy, ""),
             overdue = task.Status != TaskStatuses.Done && task.DueAt < DateTime.UtcNow,

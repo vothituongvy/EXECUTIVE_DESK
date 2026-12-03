@@ -75,6 +75,8 @@ public sealed class DeskDb(IMongoDatabase database)
         await Tasks.Indexes.CreateOneAsync(new CreateIndexModel<DeskTask>(
             Builders<DeskTask>.IndexKeys.Ascending(x => x.OrganizationId).Ascending(x => x.AssigneeId).Ascending(x => x.Status)));
         await Tasks.Indexes.CreateOneAsync(new CreateIndexModel<DeskTask>(
+            Builders<DeskTask>.IndexKeys.Ascending(x => x.OrganizationId).Ascending(x => x.AssigneeIds).Ascending(x => x.Status)));
+        await Tasks.Indexes.CreateOneAsync(new CreateIndexModel<DeskTask>(
             Builders<DeskTask>.IndexKeys.Ascending(x => x.OrganizationId).Ascending(x => x.Department)));
         await Tasks.Indexes.CreateOneAsync(new CreateIndexModel<DeskTask>(
             Builders<DeskTask>.IndexKeys.Ascending(x => x.OrganizationId).Ascending(x => x.ProjectId)));

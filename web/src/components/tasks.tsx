@@ -52,14 +52,23 @@ export function TasksPage({ openNew }: { openNew: boolean }) {
   const [view, setView] = useState<TaskView>("mine");
   const [status, setStatus] = useState("open");
   const [query, setQuery] = useState("");
+  const [dateField, setDateField] = useState<"created" | "due">("created");
+  const [createdFrom, setCreatedFrom] = useState("");
+  const [createdTo, setCreatedTo] = useState("");
   const [creating, setCreating] = useState(openNew);
   const [selected, setSelected] = useState<TaskItem | null>(null);
   const canSeeTeam = ["department", "organization"].includes(scope("tasks.view"));
 
-  const tasks = useResource(
-    () => client.get<{ items: TaskItem[]; canAssignOthers: boolean }>(`/tasks?view=${view}&status=${status}&q=${encodeURIComponent(query)}`),
-    [view, status, query],
-  );
+  const tasks = useResource(() => {
+    const params = new URLSearchParams({ view, status, q: query, dateField });
+    if (createdFrom) params.set("from", `${createdFrom}T00:00:00Z`);
+    if (createdTo) {
+      const exclusiveTo = new Date(`${createdTo}T00:00:00Z`);
+      exclusiveTo.setUTCDate(exclusiveTo.getUTCDate() + 1);
+      params.set("to", exclusiveTo.toISOString());
+    }
+    return client.get<{ items: TaskItem[]; canAssignOthers: boolean }>(`/tasks?${params}`);
+  }, [view, status, query, dateField, createdFrom, createdTo]);
 
   const tabs: { id: TaskView; label: string }[] = [
     { id: "mine", label: t("Việc của tôi") },
@@ -87,6 +96,16 @@ export function TasksPage({ openNew }: { openNew: boolean }) {
             </select>
             <SearchInput className="search" label="Tìm theo tên việc…" value={query} onChange={setQuery} />
           </div>
+        </div>
+        <div className="date-filter">
+          <label>{t("Lọc theo")}
+            <select value={dateField} onChange={(event) => setDateField(event.target.value as "created" | "due")}>
+              <option value="created">{t("Ngày tạo")}</option>
+              <option value="due">{t("Hạn hoàn thành")}</option>
+            </select>
+          </label>
+          <label>{t("Từ ngày")}<input type="date" value={createdFrom} onChange={(event) => setCreatedFrom(event.target.value)} /></label>
+          <label>{t("Đến ngày")}<input type="date" value={createdTo} onChange={(event) => setCreatedTo(event.target.value)} /></label>
         </div>
         {tasks.error && <ErrorBox message={tasks.error} onRetry={tasks.reload} />}
         {tasks.loading && !tasks.data ? <Loading /> : tasks.data?.items.length ? (
@@ -120,7 +139,7 @@ export function NewTaskModal({ onClose, projectId }: { onClose: () => void; proj
     || (assignScope !== "own" && assignScope !== "none" && me.supports.some((x) => x.id === p.id))
     || projectTeam.includes(p.id));
   const [busy, setBusy] = useState(false);
-  const [assigneeId, setAssigneeId] = useState(me.id);
+  const [assigneeIds, setAssigneeIds] = useState<string[]>([me.id]);
   const [watcherIds, setWatcherIds] = useState<string[]>([]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -131,13 +150,14 @@ export function NewTaskModal({ onClose, projectId }: { onClose: () => void; proj
     const result = await run(() => client.post("/tasks", {
       title: form.get("title"),
       description: form.get("description"),
-      assigneeId: canAssign ? assigneeId : null,
+      assigneeId: canAssign ? assigneeIds[0] : null,
+      assigneeIds: canAssign ? assigneeIds : [me.id],
       requestedBy: form.get("requestedBy") || null,
       priority: form.get("priority"),
       dueAt: due ? new Date(due).toISOString() : null,
       projectId: selectedProjectId || null,
       recurrence: form.get("recurrence") || "none",
-      watcherIds: watcherIds.filter((id) => id !== assigneeId),
+      watcherIds: watcherIds.filter((id) => !assigneeIds.includes(id)),
     }), t("Đã tạo công việc."));
     setBusy(false);
     if (result !== undefined) onClose();
@@ -163,13 +183,27 @@ export function NewTaskModal({ onClose, projectId }: { onClose: () => void; proj
           </label>
         )}
         <div className="grid-2">
-          <label>{t("Người thực hiện")}
-            <select name="assigneeId" value={assigneeId} onChange={(e) => setAssigneeId(e.target.value)} disabled={!canAssign}>
-              {assignable.map((p) => <option key={p.id} value={p.id}>{p.id === me.id ? `${t("Tôi")} (${p.name})` : `${p.name} · ${p.department}`}</option>)}
-            </select>
+          <fieldset className="picker assignee-picker">
+            <legend>{t("Người thực hiện")} ({assigneeIds.length})</legend>
+            <div className="member-picker">
+              {assignable.map((p) => (
+                <label key={p.id} className="check-line">
+                  <input type="checkbox" checked={assigneeIds.includes(p.id)}
+                    disabled={!canAssign || (!assigneeIds.includes(p.id) && assigneeIds.length >= 20)}
+                    onChange={(event) => setAssigneeIds((list) => event.target.checked
+                      ? list.length < 20 ? [...list, p.id] : list
+                      : list.filter((id) => id !== p.id))} />
+                  <Avatar name={p.name} size="sm" src={p.avatarUrl} />
+                  <span>{p.id === me.id ? `${t("Tôi")} (${p.name})` : p.name}<small className="hint"> {p.department}</small></span>
+                </label>
+              ))}
+            </div>
             {!canAssign && <span className="hint">{t("Bạn chỉ tạo được việc cho chính mình.")}</span>}
-            {canAssign && <AssigneeSuggestions selected={assigneeId} onPick={(id) => { if (assignable.some((p) => p.id === id)) setAssigneeId(id); }} />}
-          </label>
+            {canAssign && <span className="hint">{t("Chọn tối đa 20 người thực hiện.")}</span>}
+            {canAssign && <AssigneeSuggestions selected={assigneeIds} disabled={assigneeIds.length >= 20} onPick={(id) => {
+              if (assignable.some((p) => p.id === id)) setAssigneeIds((list) => list.includes(id) || list.length >= 20 ? list : [...list, id]);
+            }} />}
+          </fieldset>
           <label>{t("Hạn hoàn thành")}<input name="dueAt" type="datetime-local" defaultValue={toLocalInput(tomorrow)} /><span className="hint">{t("Mặc định 17:00 ngày mai.")}</span></label>
         </div>
         <div className="grid-2">
@@ -199,7 +233,7 @@ export function NewTaskModal({ onClose, projectId }: { onClose: () => void; proj
         <details className="watchers">
           <summary>{t("Người theo dõi")} {watcherIds.length > 0 && `(${watcherIds.length})`} <span className="hint">— {t("nhận thông báo khi việc thay đổi")}</span></summary>
           <div className="member-picker">
-            {people.filter((p) => p.id !== assigneeId).map((p) => (
+            {people.filter((p) => !assigneeIds.includes(p.id)).map((p) => (
               <label key={p.id} className="check-line">
                 <input type="checkbox" checked={watcherIds.includes(p.id)}
                   onChange={(e) => setWatcherIds((list) => e.target.checked ? [...list, p.id] : list.filter((x) => x !== p.id))} />
@@ -277,7 +311,11 @@ export function TaskDetailModal({ task, onClose }: { task: TaskItem; onClose: ()
       ) : (
         <>
           <dl className="details">
-            <dt>{t("Người thực hiện")}</dt><dd><Avatar name={task.assigneeName} size="sm" src={people.find((p) => p.id === task.assigneeId)?.avatarUrl} /> {task.assigneeName}</dd>
+            <dt>{t("Người thực hiện")}</dt><dd className="task-assignees">
+              {task.assignees.map((assignee) => (
+                <span key={assignee.id}><Avatar name={assignee.name} size="sm" src={people.find((p) => p.id === assignee.id)?.avatarUrl} /> {assignee.name}</span>
+              ))}
+            </dd>
             <dt>{t("Người giao")}</dt><dd>{task.requestedByName}{task.createdByName !== task.requestedByName && <span className="hint"> ({t("tạo bởi")} {task.createdByName})</span>}</dd>
             {task.projectId && <><dt>{t("Dự án")}</dt><dd>{project?.name ?? t("Dự án")}</dd></>}
             <dt>{t("Hạn")}</dt><dd className={task.overdue ? "overdue" : ""}>{formatDate(task.dueAt, true, language)} · {relativeDue(task.dueAt, task.status === "done", language)}</dd>

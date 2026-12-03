@@ -154,7 +154,11 @@ function WorkloadTab() {
 }
 
 /** Gợi ý người nhận ngay trong form tạo việc: bấm để chọn. */
-export function AssigneeSuggestions({ onPick, selected }: { onPick: (userId: string) => void; selected: string }) {
+export function AssigneeSuggestions({ onPick, selected, disabled = false }: {
+  onPick: (userId: string) => void;
+  selected: string | string[];
+  disabled?: boolean;
+}) {
   const { client } = useDesk();
   const { t } = useLanguage();
   const list = useResource(() => client.get<WorkloadItem[]>("/decisions/assignees"), []);
@@ -165,7 +169,8 @@ export function AssigneeSuggestions({ onPick, selected }: { onPick: (userId: str
       <span className="hint"><Icon name="sparkles" size={13} /> {t("Gợi ý người nhận (theo khối lượng hiện tại):")}</span>
       <div className="assignee-chips">
         {top.map((x) => (
-          <button type="button" key={x.userId} className={`chip ${selected === x.userId ? "active" : ""}`} onClick={() => onPick(x.userId)}
+          <button type="button" key={x.userId} disabled={disabled}
+            className={`chip ${(Array.isArray(selected) ? selected.includes(x.userId) : selected === x.userId) ? "active" : ""}`} onClick={() => onPick(x.userId)}
             title={x.reasons.join(" · ")}>
             {x.name} · {x.open} {t("việc")} · {t(x.level)}
           </button>

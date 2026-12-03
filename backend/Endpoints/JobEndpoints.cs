@@ -37,7 +37,7 @@ public static class JobEndpoints
 
             var tasks = await db.Tasks.Find(x => activeOrganizations.Contains(x.OrganizationId)
                     && x.Status != TaskStatuses.Done && x.DueAt != null && x.DueAt < dayEnd)
-                .Project(x => new { x.OrganizationId, x.AssigneeId, x.DueAt }).ToListAsync();
+                .Project(x => new { x.OrganizationId, x.AssigneeId, x.AssigneeIds, x.DueAt }).ToListAsync();
             var meetings = await db.Meetings.Find(x => activeOrganizations.Contains(x.OrganizationId)
                     && x.Status != "cancelled" && x.StartsAt >= dayStart && x.StartsAt < dayEnd)
                 .Project(x => new { x.OrganizationId, x.AttendeeIds, x.OrganizerId }).ToListAsync();
@@ -52,7 +52,9 @@ public static class JobEndpoints
             foreach (var task in tasks)
             {
                 var overdue = task.DueAt < now && task.DueAt < dayStart;
-                Add(task.OrganizationId, task.AssigneeId, overdue ? 0 : 1, overdue ? 1 : 0, 0);
+                var assignees = task.AssigneeIds.Length > 0 ? task.AssigneeIds : [task.AssigneeId];
+                foreach (var assigneeId in assignees.Distinct())
+                    Add(task.OrganizationId, assigneeId, overdue ? 0 : 1, overdue ? 1 : 0, 0);
             }
             foreach (var meeting in meetings)
                 foreach (var userId in meeting.AttendeeIds.Append(meeting.OrganizerId).Distinct())

@@ -33,7 +33,7 @@ input[readonly] { background: #f6f6f2; color: var(--muted); }
 .input-action { position: absolute; right: 4px; display: grid; width: 34px; height: 34px; place-items: center; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); }
 .input-action:hover { background: var(--hover); }
 .input-action svg { width: 18px; height: 18px; }
-.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.grid-2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
 .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
 .hint { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 13px; font-weight: 400; }
 .muted { color: var(--muted); }
@@ -46,6 +46,8 @@ fieldset.picker legend { padding: 0 6px; color: var(--ink-2); font-size: 14px; f
 .check-line input { width: 16px; min-height: 16px; flex: 0 0 auto; accent-color: var(--primary); }
 .check-line small { margin-left: auto; color: var(--muted); font-size: 12px; font-weight: 400; }
 .check-line.disabled { opacity: .45; cursor: not-allowed; }
+.date-filter { display: flex; flex-wrap: wrap; gap: 10px; margin: 8px 0 14px; }
+.date-filter label { min-width: 170px; }
 
 /* ═══════════ Thông báo, nhãn ═══════════ */
 .alert { display: flex; align-items: center; gap: 10px; padding: 11px 14px; border-radius: 10px; font-size: 14px; }

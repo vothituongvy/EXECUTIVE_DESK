@@ -11,15 +11,31 @@ public static class ProjectEndpoints
     {
         var org = app.MapGroup("/api/organizations/{organizationId}").RequireAuthorization("TenantUser");
 
-        org.MapGet("/projects", async (string organizationId, bool? archived, ClaimsPrincipal principal,
+        org.MapGet("/projects", async (string organizationId, bool? archived, DateTime? from, DateTime? to,
+            string? dateField, ClaimsPrincipal principal,
             AccessControl access, DeskDb db) =>
         {
             var ctx = await access.ForRequestAsync(principal, organizationId);
             if (ctx is null) return NotMember();
             var scope = ctx.Scope("tasks.view");
             if (scope == DataScope.None) return Denied();
+            if (from is not null && to is not null && from.Value >= to.Value)
+                return Invalid("Ngày bắt đầu phải trước ngày kết thúc.");
+            if (dateField is not null && dateField is not ("created" or "due"))
+                return Invalid("Trường ngày lọc không hợp lệ.");
 
             var (filter, visibleProjectIds) = await VisibleProjectFilterAsync(db, ctx, scope, archived ?? false);
+            var projectFilter = Builders<DeskProject>.Filter;
+            if (dateField == "due")
+            {
+                if (from is not null) filter &= projectFilter.Gte(x => x.DueAt, from.Value.ToUniversalTime());
+                if (to is not null) filter &= projectFilter.Lt(x => x.DueAt, to.Value.ToUniversalTime());
+            }
+            else
+            {
+                if (from is not null) filter &= projectFilter.Gte(x => x.CreatedAt, from.Value.ToUniversalTime());
+                if (to is not null) filter &= projectFilter.Lt(x => x.CreatedAt, to.Value.ToUniversalTime());
+            }
             var projects = await db.Projects.Find(filter).SortByDescending(x => x.UpdatedAt).Limit(500).ToListAsync();
             if (projects.Count == 0) return Results.Ok(Array.Empty<object>());
 

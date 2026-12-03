@@ -109,6 +109,8 @@ export type TaskItem = {
   dueAt: string | null;
   department: string;
   assigneeId: string;
+  assigneeIds: string[];
+  assignees: { id: string; name: string }[];
   assigneeName: string;
   requestedBy: string;
   requestedByName: string;

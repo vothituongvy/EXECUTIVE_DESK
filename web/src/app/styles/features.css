@@ -183,6 +183,9 @@ tbody tr:hover td { background: #fafaf7; }
 .watchers[open] summary { margin-bottom: 4px; }
 .member-picker { display: flex; max-height: 220px; flex-direction: column; overflow: auto; margin-top: 6px; }
 .member-picker .check-line small { font-weight: 400; }
+.member-picker .check-line > span { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.member-picker .check-line small { display: inline; margin-left: 5px; }
+.assignee-picker .member-picker { max-height: 120px; }
 .row-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .two-factor { display: flex; flex-direction: column; gap: 12px; }
 .two-factor-steps { margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.6; }
@@ -226,6 +229,9 @@ tbody tr:hover td { background: #fafaf7; }
 .suitability { display: grid; grid-template-columns: 90px auto; align-items: center; gap: 8px; }
 .assignee-suggestions { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; font-weight: 400; }
 .assignee-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.assignee-suggestions .chip { max-width: 100%; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.task-assignees { display: flex; flex-wrap: wrap; gap: 8px; }
+.task-assignees > span { display: inline-flex; align-items: center; gap: 5px; }
 .insights { margin: 12px 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: #fafbfc; }
 .insights h3 { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; font-size: 14px; font-weight: 600; }
 .insights-summary { margin-bottom: 8px; font-size: 14px; }

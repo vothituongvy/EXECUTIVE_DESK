@@ -108,7 +108,7 @@ public static class DocumentEndpoints
                     & Builders<DeskTask>.Filter.Eq(x => x.Id, taskId)).FirstOrDefaultAsync();
                 if (task is null) return Denied("Bạn không có quyền gắn tài liệu vào công việc này.");
                 department = task.Department;
-                sharedWith.UnionWith([task.AssigneeId, task.CreatedBy, task.RequestedBy, .. task.WatcherIds]);
+                sharedWith.UnionWith(WorkEndpoints.TaskPeople(task));
             }
             else if (meetingId.Length > 0)
             {
