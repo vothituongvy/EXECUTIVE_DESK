@@ -191,5 +191,6 @@ app.MapJobEndpoints();
 app.MapTaskCommentEndpoints();
 app.MapExportEndpoints();
 app.MapTwoFactorEndpoints();
+app.MapDecisionEndpoints();
 app.MapHub<OrganizationHub>("/hubs/organization").RequireAuthorization("TenantUser");
 app.Run();

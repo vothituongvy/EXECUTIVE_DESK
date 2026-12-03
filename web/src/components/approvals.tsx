@@ -7,6 +7,7 @@ import { useLanguage } from "@/lib/i18n";
 import { useDesk, useResource } from "./desk-context";
 import { Icon } from "./icons";
 import { AsyncButton, Badge, Card, Empty, ErrorBox, Loading, Modal, Notice, PageHeader, Tabs } from "./ui";
+import { ApprovalInsightsPanel } from "./decisions";
 
 const statusTone = { pending: "amber", approved: "green", rejected: "red", changes_requested: "blue", withdrawn: "gray" } as const;
 const historyLabels: Record<string, string> = {
@@ -165,6 +166,7 @@ export function ApprovalDetailModal({ approval, onClose }: { approval: Approval;
 
       {approval.canDecide && (
         <>
+          <ApprovalInsightsPanel approvalId={approval.id} />
           {approval.isDelegatedToMe && <Notice tone="teal" icon="key">{t("Bạn đang duyệt thay")} <strong>{approval.approverName}</strong> {t("theo ủy quyền. Quyết định sẽ được ghi nhận tên bạn.")}</Notice>}
           <label>{t("Ý kiến (bắt buộc khi từ chối hoặc yêu cầu bổ sung)")}<textarea rows={2} value={comment} onChange={(e) => setComment(e.target.value)} /></label>
           <div className="modal-actions">

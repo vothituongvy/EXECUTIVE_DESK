@@ -13,7 +13,7 @@ import { TaskDetailModal, TaskRow } from "./tasks";
 import { Card, Empty, ErrorBox, Loading, Notice } from "./ui";
 import { useLanguage } from "@/lib/i18n";
 
-export type Section = "home" | "assistant" | "tasks" | "projects" | "documents" | "reports" | "meetings" | "approvals" | "delegations" | "overview" | "members" | "departments" | "roles" | "audit" | "settings" | "help";
+export type Section = "home" | "assistant" | "tasks" | "projects" | "documents" | "reports" | "meetings" | "approvals" | "delegations" | "decisions" | "overview" | "members" | "departments" | "roles" | "audit" | "settings" | "help";
 
 export function HomePage({ navigate, activity }: { navigate: (section: Section, openNew?: boolean) => void; activity: Activity[] }) {
   const { client, me, can, run } = useDesk();
@@ -180,7 +180,6 @@ export function AssistantPage() {
           <span className="page-icon tone-gray"><Icon name="bot" /></span>
           <div><h1>{t("Trợ lý nội bộ")}</h1><p>{t("Tóm tắt việc, lịch họp, đề xuất của bạn và hướng dẫn dùng Executive Desk.")}</p></div>
         </div>
-        <span className="badge"><Icon name="lock" size={13} /> {t("Chạy nội bộ")}</span>
       </div>
       <Card icon="bot" tone="gray" title={t("Hỏi trợ lý")}>
         <Assistant />

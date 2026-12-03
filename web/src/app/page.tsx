@@ -4,6 +4,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "re
 import { AuditPage, DepartmentsPage, MembersPage, OverviewPage, RolesPage } from "@/components/admin";
 import { ApprovalsPage } from "@/components/approvals";
 import { DelegationsPage } from "@/components/delegations";
+import { DecisionsPage } from "@/components/decisions";
 import { DocumentsPage } from "@/components/documents";
 import { DeskProvider, Toast } from "@/components/desk-context";
 import { AssistantPage, HomePage, Section } from "@/components/home";
@@ -76,6 +77,7 @@ const sectionTitles: Record<Section, string> = {
   meetings: "Lịch họp",
   approvals: "Phê duyệt",
   delegations: "Ủy quyền",
+  decisions: "Hỗ trợ quyết định",
   overview: "Tổng quan tổ chức",
   members: "Thành viên",
   departments: "Phòng ban",
@@ -231,6 +233,8 @@ function Workspace({ session, onSession, onSignOut }: { session: Session; onSess
   if (!isGuest && can(p, "tasks.view")) work.push({ id: "projects", label: t("Dự án"), icon: "grid" });
   if (can(p, "documents.view")) work.push({ id: "documents", label: t("Tài liệu"), icon: "book" });
   if (!isGuest && can(p, "reports.view")) work.push({ id: "reports", label: t("Báo cáo"), icon: "activity" });
+  if (!isGuest && (can(p, "decisions.view") || can(p, "decisions.create") || can(p, "tasks.assign", "department") || can(p, "tasks.view", "department")))
+    work.push({ id: "decisions", label: t("Hỗ trợ quyết định"), icon: "sparkles" });
   const admin: NavItem[] = [];
   if (can(p, "members.view", "department")) {
     admin.push({ id: "overview", label: t("Tổng quan tổ chức"), icon: "grid" }, { id: "members", label: t("Thành viên"), icon: "users" });
@@ -289,6 +293,7 @@ function Workspace({ session, onSession, onSignOut }: { session: Session; onSess
               {current === "overview" && <OverviewPage navigate={navigate} />}
               {current === "members" && <MembersPage />}
               {current === "departments" && <DepartmentsPage />}
+              {current === "decisions" && <DecisionsPage />}
               {current === "roles" && <RolesPage />}
               {current === "audit" && <AuditPage />}
               {current === "settings" && <SettingsPage notificationSettings={notificationSettings} onNotificationSettingsChange={setNotificationSettings} />}

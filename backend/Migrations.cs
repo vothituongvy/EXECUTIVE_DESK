@@ -19,6 +19,7 @@ public static class DataMigrations
 {
     public static async Task ApplyAsync(DeskDb db, ILogger logger)
     {
+        await ApplyDecisionPermissionsAsync(db, logger);
         await RunOnceAsync(db, logger, "2026-12-owner-business-permissions", async () =>
         {
             // Vai trò Owner không chỉnh sửa được trên giao diện nên ghi đè an toàn.
@@ -47,6 +48,26 @@ public static class DataMigrations
             }
         });
     }
+
+    public static async Task ApplyDecisionPermissionsAsync(DeskDb db, ILogger logger) =>
+        await RunOnceAsync(db, logger, "2026-12-decision-support-permissions", async () =>
+        {
+            var additions = new Dictionary<string, string[]>
+            {
+                [RoleKeys.Deputy] = ["decisions.create:department"],
+                [RoleKeys.DeptManager] = ["decisions.view:department", "decisions.create:department"]
+            };
+            var keys = additions.Keys.ToArray();
+            var roles = await db.Roles.Find(x => x.IsSystem && x.Key != null && keys.Contains(x.Key)).ToListAsync();
+            foreach (var role in roles)
+            {
+                var existing = role.Permissions.Select(p => p.TrimStart('!').Split(':')[0]).ToHashSet();
+                var add = additions[role.Key!].Where(p => !existing.Contains(p.Split(':')[0])).ToArray();
+                if (add.Length == 0) continue;
+                await db.Roles.UpdateOneAsync(x => x.Id == role.Id,
+                    Builders<DeskRole>.Update.Set(x => x.Permissions, PermissionCatalog.Normalize(role.Permissions.Concat(add))));
+            }
+        });
 
     private static async Task RunOnceAsync(DeskDb db, ILogger logger, string id, Func<Task> apply)
     {

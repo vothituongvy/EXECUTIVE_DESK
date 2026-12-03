@@ -777,7 +777,7 @@ public static class WorkEndpoints
         };
     }
 
-    private static (bool Allowed, string? OnBehalfOf, string Reason) CanDecide(DeskApproval approval, MemberContext ctx, string? decision)
+    internal static (bool Allowed, string? OnBehalfOf, string Reason) CanDecide(DeskApproval approval, MemberContext ctx, string? decision)
     {
         if (decision is not ("approve" or "reject" or "request_changes")) return (false, null, "Quyết định không hợp lệ.");
         if (approval.RequesterId == ctx.UserId) return (false, null, "Không thể tự duyệt đề xuất của chính mình.");

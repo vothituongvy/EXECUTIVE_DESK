@@ -31,9 +31,12 @@ public sealed class DeskDb(IMongoDatabase database)
     public IMongoCollection<AppliedMigration> Migrations => database.GetCollection<AppliedMigration>("migrations");
     public IMongoCollection<PasswordReset> PasswordResets => database.GetCollection<PasswordReset>("password_resets");
     public IMongoCollection<DeskTaskComment> TaskComments => database.GetCollection<DeskTaskComment>("task_comments");
+    public IMongoCollection<DeskDecision> Decisions => database.GetCollection<DeskDecision>("decisions");
 
     public async Task EnsureIndexesAsync()
     {
+        await Decisions.Indexes.CreateOneAsync(new CreateIndexModel<DeskDecision>(
+            Builders<DeskDecision>.IndexKeys.Ascending(x => x.OrganizationId).Descending(x => x.UpdatedAt)));
         await TaskComments.Indexes.CreateOneAsync(new CreateIndexModel<DeskTaskComment>(
             Builders<DeskTaskComment>.IndexKeys.Ascending(x => x.OrganizationId).Ascending(x => x.TaskId).Ascending(x => x.CreatedAt)));
         await PasswordResets.Indexes.CreateOneAsync(new CreateIndexModel<PasswordReset>(

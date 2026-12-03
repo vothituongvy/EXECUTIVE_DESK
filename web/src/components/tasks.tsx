@@ -7,6 +7,7 @@ import { useDesk, useResource } from "./desk-context";
 import { Icon } from "./icons";
 import { AsyncButton, Avatar, Badge, Card, Empty, ErrorBox, Loading, Modal, PageHeader, SearchInput, Tabs } from "./ui";
 import { useLanguage } from "@/lib/i18n";
+import { AssigneeSuggestions } from "./decisions";
 
 const statusTone = { todo: "gray", in_progress: "blue", blocked: "amber", done: "green" } as const;
 const priorityTone = { low: "gray", normal: "gray", high: "amber", urgent: "red" } as const;
@@ -112,6 +113,7 @@ export function NewTaskModal({ onClose, projectId }: { onClose: () => void; proj
     || (assignScope === "department" && p.department === me.department)
     || (assignScope !== "own" && assignScope !== "none" && me.supports.some((x) => x.id === p.id)));
   const [busy, setBusy] = useState(false);
+  const [assigneeId, setAssigneeId] = useState(me.id);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -121,7 +123,7 @@ export function NewTaskModal({ onClose, projectId }: { onClose: () => void; proj
     const result = await run(() => client.post("/tasks", {
       title: form.get("title"),
       description: form.get("description"),
-      assigneeId: form.get("assigneeId") || null,
+      assigneeId: canAssign ? assigneeId : null,
       requestedBy: form.get("requestedBy") || null,
       priority: form.get("priority"),
       dueAt: due ? new Date(due).toISOString() : null,
@@ -153,10 +155,11 @@ export function NewTaskModal({ onClose, projectId }: { onClose: () => void; proj
         )}
         <div className="grid-2">
           <label>{t("Người thực hiện")}
-            <select name="assigneeId" defaultValue={me.id} disabled={!canAssign}>
+            <select name="assigneeId" value={assigneeId} onChange={(e) => setAssigneeId(e.target.value)} disabled={!canAssign}>
               {assignable.map((p) => <option key={p.id} value={p.id}>{p.id === me.id ? `${t("Tôi")} (${p.name})` : `${p.name} · ${p.department}`}</option>)}
             </select>
             {!canAssign && <span className="hint">{t("Bạn chỉ tạo được việc cho chính mình.")}</span>}
+            {canAssign && <AssigneeSuggestions selected={assigneeId} onPick={(id) => { if (assignable.some((p) => p.id === id)) setAssigneeId(id); }} />}
           </label>
           <label>{t("Hạn hoàn thành")}<input name="dueAt" type="datetime-local" defaultValue={toLocalInput(tomorrow)} /><span className="hint">{t("Mặc định 17:00 ngày mai.")}</span></label>
         </div>

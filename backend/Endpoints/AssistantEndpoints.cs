@@ -96,6 +96,9 @@ internal sealed class InternalAssistant(MemberContext ctx, DeskDb db, bool engli
         var guide = Guide();
         if (howTo && guide is not null) return guide;
 
+        if (Has("rui ro", "nguy co", "risk", "can can thiep", "dang lo")) return await RisksAsync();
+        if (Has("qua tai", "ai ranh", "ai dang ranh", "khoi luong", "workload", "phan bo", "nen giao cho ai", "giao cho ai"))
+            return await WorkloadAsync();
         if (Has("tre han", "qua han", "overdue", " late ")) return await OverdueTasksAsync();
         if (Has("duyet", "de xuat", "to trinh", "approval", "approve")) return await ApprovalsAsync();
         if (Has(" hop ", "cuoc hop", "lich hop", "meeting", "lich lam viec", " lich ")) return await MeetingsAsync();
@@ -212,6 +215,29 @@ internal sealed class InternalAssistant(MemberContext ctx, DeskDb db, bool engli
             sb.Append("\n\n").Append(FormatList(L($"Đề xuất của bạn đang chờ xử lý ({mine.Count}):", $"Your pending requests ({mine.Count}):"),
                 mine.Select(ApprovalLine), mine.Count));
         return sb.ToString();
+    }
+
+    private async Task<string> RisksAsync()
+    {
+        if (ctx.Scope("tasks.view") == DataScope.None) return NoPermission();
+        var report = await DecisionAnalytics.RisksAsync(db, ctx);
+        var header = L($"Trong phạm vi bạn xem: {report.OpenTasks} việc mở, {report.Overdue} trễ hạn, {report.DueSoon} đến hạn trong 48 giờ, {report.Blocked} bị chặn. Rủi ro cao: {report.HighRisk} việc.",
+            $"In your scope: {report.OpenTasks} open, {report.Overdue} overdue, {report.DueSoon} due within 48h, {report.Blocked} blocked. High risk: {report.HighRisk}.");
+        if (report.Tasks.Length == 0) return header + "\n" + L("Chưa thấy việc nào có nguy cơ đáng kể. 👍", "No significant risks found. 👍");
+        var lines = report.Tasks.Take(6).Select(x => $"[{x.Level}] {x.Title} — {x.AssigneeName}: {string.Join("; ", x.Reasons)}");
+        return FormatList(header + "\n" + L("Cần chú ý trước:", "Look at these first:"), lines, report.Tasks.Length)
+            + "\n" + L("Xem đầy đủ ở mục Hỗ trợ quyết định → Rủi ro & ưu tiên.", "See Decision support → Risks & priorities for details.");
+    }
+
+    private async Task<string> WorkloadAsync()
+    {
+        var people = await DecisionAnalytics.AssigneesAsync(db, ctx, null);
+        if (people.Length <= 1)
+            return L("Bạn chỉ giao việc được cho chính mình nên không có gợi ý phân bổ. Trưởng phòng/quản lý sẽ thấy khối lượng của cả nhóm.",
+                "You can only assign tasks to yourself, so there is no allocation advice.");
+        var lines = people.Take(8).Select(x => $"{x.Name} ({x.Level}, phù hợp {x.Suitability}/100): {string.Join("; ", x.Reasons)}");
+        return FormatList(L("Gợi ý nhận việc mới (người phù hợp nhất ở trên):", "Best candidates for new work (top first):"), lines, people.Length)
+            + "\n" + L("Khi tạo việc, mục \"Gợi ý người nhận\" sẽ hiện ngay danh sách này.", "The task form shows these suggestions too.");
     }
 
     private async Task<List<DeskTask>> OpenTasksAsync()
@@ -443,7 +469,7 @@ internal sealed class InternalAssistant(MemberContext ctx, DeskDb db, bool engli
         "Sorry, I only support internal work and using Executive Desk. You can ask:\n" + Menu());
 
     private string Menu() => L(
-        "• \"Tóm tắt hôm nay\"\n• \"Việc của tôi\" / \"Việc trễ hạn\" / \"Việc đến hạn hôm nay\"\n• \"Lịch họp tuần này\" / \"Họp ngày mai\"\n• \"Đề xuất chờ duyệt\"\n• \"Cách giao việc\", \"Cách xuất báo cáo\", \"Cách phân quyền\"…\n• \"Soạn biên bản họp\", \"Mẫu email\", \"Mẫu tờ trình\"",
+        "• \"Tóm tắt hôm nay\"\n• \"Việc của tôi\" / \"Việc trễ hạn\" / \"Việc đến hạn hôm nay\"\n• \"Lịch họp tuần này\" / \"Họp ngày mai\"\n• \"Đề xuất chờ duyệt\"\n• \"Rủi ro trễ hạn\" / \"Ai đang quá tải?\"\n• \"Cách giao việc\", \"Cách xuất báo cáo\", \"Cách phân quyền\"…\n• \"Soạn biên bản họp\", \"Mẫu email\", \"Mẫu tờ trình\"",
         "• \"Summary\"\n• \"My tasks\" / \"Overdue tasks\" / \"Tasks due today\"\n• \"Meetings this week\" / \"Meetings tomorrow\"\n• \"Pending approvals\"\n• \"How to assign a task\", \"How to export a report\", \"How to set permissions\"…\n• \"Draft meeting minutes\", \"Email template\", \"Approval request template\"");
 
     private string NoPermission() => L("Vai trò của bạn không có quyền xem dữ liệu này.", "Your role cannot view this data.");

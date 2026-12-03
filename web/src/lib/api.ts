@@ -424,3 +424,52 @@ export function saveBlob(blob: Blob, fileName: string) {
   anchor.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+// ───────────── Hỗ trợ quyết định ─────────────
+
+export type WorkloadItem = {
+  userId: string; name: string; department: string; position: string;
+  open: number; overdue: number; dueSoon: number; highPriority: number; blocked: number;
+  completed90: number; onTimeRate: number | null; load: number; suitability: number;
+  level: "Rảnh" | "Bận" | "Quá tải"; reasons: string[];
+};
+
+export type RiskItem = {
+  taskId: string; title: string; assigneeId: string; assigneeName: string; department: string;
+  dueAt: string | null; status: string; priority: string; score: number; level: "Cao" | "Trung bình" | "Thấp"; reasons: string[];
+};
+
+export type RiskReport = {
+  openTasks: number; overdue: number; dueSoon: number; blocked: number; highRisk: number;
+  tasks: RiskItem[];
+  projects: { projectId: string; name: string; open: number; overdue: number; dueSoon: number; blocked: number; score: number }[];
+  workload: WorkloadItem[];
+};
+
+export type ApprovalInsights = {
+  department: {
+    name: string; decidedCount: number; approvalRate: number | null; approvedWithAmount: number;
+    medianAmount: number | null; p75Amount: number | null; maxApprovedAmount: number | null; amountPercentile: number | null;
+  };
+  requester: { total: number; approved: number; rejected: number; changesRequested: number; pending: number };
+  flags: { level: "warning" | "info" | "ok"; text: string }[];
+  summary: string;
+};
+
+export type DecisionOption = { key: string; name: string; note: string };
+export type DecisionCriterion = { key: string; name: string; weight: number };
+export type DecisionScore = { optionKey: string; criterionKey: string; score: number };
+
+export type DecisionSummary = {
+  id: string; title: string; status: "draft" | "decided"; department: string; createdAt: string; updatedAt: string;
+  decidedAt: string | null; createdByName: string; optionCount: number; criterionCount: number; leading: string | null; chosen: string | null;
+};
+
+export type DecisionDetail = {
+  id: string; title: string; context: string; department: string; status: "draft" | "decided";
+  options: DecisionOption[]; criteria: DecisionCriterion[]; scores: DecisionScore[];
+  chosenOptionKey: string | null; outcome: string; createdAt: string; updatedAt: string; decidedAt: string | null;
+  createdByName: string; decidedByName: string | null; canEdit: boolean; canDelete: boolean;
+  ranking: { key: string; name: string; score: number; rank: number }[];
+  sensitiveCriteria: string[]; margin: number; advice: string;
+};
