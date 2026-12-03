@@ -26,9 +26,14 @@ public sealed class DeskDb(IMongoDatabase database)
     public IMongoCollection<DeskDocument> Documents => database.GetCollection<DeskDocument>("documents");
     public IMongoCollection<DeskMeeting> Meetings => database.GetCollection<DeskMeeting>("meetings");
     public IMongoCollection<DeskApproval> Approvals => database.GetCollection<DeskApproval>("approvals");
+    public IMongoCollection<PushToken> PushTokens => database.GetCollection<PushToken>("push_tokens");
 
     public async Task EnsureIndexesAsync()
     {
+        await PushTokens.Indexes.CreateOneAsync(new CreateIndexModel<PushToken>(
+            Builders<PushToken>.IndexKeys.Ascending(x => x.Token), new CreateIndexOptions { Unique = true }));
+        await PushTokens.Indexes.CreateOneAsync(new CreateIndexModel<PushToken>(
+            Builders<PushToken>.IndexKeys.Ascending(x => x.UserId)));
         await Users.Indexes.CreateOneAsync(new CreateIndexModel<DeskUser>(
             Builders<DeskUser>.IndexKeys.Ascending(x => x.Email), new CreateIndexOptions { Unique = true }));
         await Memberships.Indexes.CreateOneAsync(new CreateIndexModel<DeskMembership>(
@@ -192,15 +197,33 @@ public sealed class OrganizationHub(AccessControl access) : Hub
 }
 
 /// <summary>Gửi thông báo thời gian thực tới đúng người. Không gửi dữ liệu nghiệp vụ cho cả tổ chức.</summary>
-public sealed class Notifier(IHubContext<OrganizationHub> hub)
+public sealed class Notifier(IHubContext<OrganizationHub> hub, PushSender push, ILogger<Notifier> logger)
 {
     public static string OrgGroup(string organizationId) => $"org:{organizationId}";
     public static string UserGroup(string organizationId, string userId) => $"user:{organizationId}:{userId}";
 
     public Task ToUsersAsync(string organizationId, IEnumerable<string> userIds, string eventName, object payload)
     {
-        var groups = userIds.Where(x => !string.IsNullOrEmpty(x)).Distinct().Select(id => UserGroup(organizationId, id)).ToArray();
-        return groups.Length == 0 ? Task.CompletedTask : hub.Clients.Groups(groups).SendAsync(eventName, payload);
+        var ids = userIds.Where(x => !string.IsNullOrEmpty(x)).Distinct().ToArray();
+        if (ids.Length == 0) return Task.CompletedTask;
+        if (push.Enabled && PushCategories.FromEvent(eventName) is { } category
+            && PushCategories.Describe(eventName, payload) is { } message)
+        {
+            // Gửi đẩy ở nền để không làm chậm request; lỗi FCM chỉ ghi log.
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await push.SendAsync(ids, category, message);
+                }
+                catch (Exception exception)
+                {
+                    logger.LogWarning(exception, "Không gửi được thông báo đẩy cho sự kiện {Event}.", eventName);
+                }
+            });
+        }
+        var groups = ids.Select(id => UserGroup(organizationId, id)).ToArray();
+        return hub.Clients.Groups(groups).SendAsync(eventName, payload);
     }
 
     /// <summary>Chỉ dùng cho tín hiệu không chứa dữ liệu nhạy cảm (VD: "quyền đã thay đổi, hãy tải lại").</summary>

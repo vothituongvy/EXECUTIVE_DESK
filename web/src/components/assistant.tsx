@@ -13,8 +13,8 @@ export function Assistant() {
   const initialLine: ChatLine = {
     from: "bot",
     text: language === "en"
-      ? `Hello ${me.name}! Ask me about Executive Desk features or get help weighing a general decision. I don't have access to your organization's live records.`
-      : `Xin chào ${me.name}! Bạn có thể hỏi về chức năng Executive Desk hoặc nhờ phân tích một quyết định chung. Tôi không truy cập dữ liệu công việc thực tế của tổ chức.`,
+      ? `Hello ${me.name}! I'm your internal assistant: I can explain Executive Desk, plan work, draft emails, minutes and approval requests, and support work decisions. I don't answer non-work questions or access your organization's live records.`
+      : `Xin chào ${me.name}! Tôi là trợ lý nội bộ: hướng dẫn dùng Executive Desk, lập kế hoạch công việc, soạn email/biên bản/tờ trình và hỗ trợ quyết định công việc. Tôi không trả lời câu hỏi ngoài công việc và không truy cập dữ liệu thực tế của tổ chức.`,
   };
   const [lines, setLines] = useState<ChatLine[]>([]);
   const [text, setText] = useState("");
@@ -66,7 +66,7 @@ export function Assistant() {
         {[
           "Giải thích chức năng dự án và Kanban",
           "Cách xuất báo cáo ra Excel hoặc PDF?",
-          "Giúp tôi cân nhắc ưu nhược điểm của một quyết định",
+          "Soạn giúp tôi biên bản họp ngắn gọn",
           "Phân quyền cho thành viên như thế nào?",
         ].map((suggestion) => (
           <button key={suggestion} disabled={busy} onClick={() => void ask(t(suggestion))}>{t(suggestion)}</button>

@@ -199,7 +199,12 @@ public sealed class DeskDocument
     public string[] SharedWith { get; set; } = [];
     public string? TaskId { get; set; }
     public string? MeetingId { get; set; }
+    /// <summary>Nội dung tệp khi lưu trong MongoDB (tài liệu cũ hoặc khi chưa cấu hình Cloudinary).</summary>
     public byte[] Content { get; set; } = [];
+    /// <summary>Thông tin tệp trên Cloudinary (private); null = tệp nằm trong MongoDB.</summary>
+    public string? CloudAssetId { get; set; }
+    public string? CloudPublicId { get; set; }
+    public string? CloudResourceType { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
 

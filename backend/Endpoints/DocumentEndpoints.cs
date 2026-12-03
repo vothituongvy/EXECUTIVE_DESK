@@ -75,7 +75,7 @@ public static class DocumentEndpoints
         });
 
         org.MapPost("/documents", async (string organizationId, HttpRequest request, ClaimsPrincipal principal,
-            AccessControl access, DeskDb db, AuditWriter audit) =>
+            AccessControl access, DeskDb db, AuditWriter audit, CloudinaryStorage storage) =>
         {
             var ctx = await access.ForRequestAsync(principal, organizationId);
             if (ctx is null) return NotMember();
@@ -138,9 +138,27 @@ public static class DocumentEndpoints
                 UploadedBy = ctx.UserId,
                 SharedWith = sharedWith.Where(x => !string.IsNullOrWhiteSpace(x)).Distinct().ToArray(),
                 TaskId = taskId.Length > 0 ? taskId : null,
-                MeetingId = meetingId.Length > 0 ? meetingId : null,
-                Content = memory.ToArray()
+                MeetingId = meetingId.Length > 0 ? meetingId : null
             };
+            if (storage.Enabled)
+            {
+                try
+                {
+                    var stored = await storage.UploadAsync(memory.ToArray(), fileName, contentType, organizationId,
+                        request.HttpContext.RequestAborted);
+                    document.CloudAssetId = stored.AssetId;
+                    document.CloudPublicId = stored.PublicId;
+                    document.CloudResourceType = stored.ResourceType;
+                }
+                catch (InvalidOperationException exception)
+                {
+                    return Results.Json(new { message = exception.Message }, statusCode: StatusCodes.Status502BadGateway);
+                }
+            }
+            else
+            {
+                document.Content = memory.ToArray();
+            }
             await db.Documents.InsertOneAsync(document, cancellationToken: request.HttpContext.RequestAborted);
             await audit.WriteAsync(organizationId, ctx.UserId, "document.uploaded", document.Id, document.Title);
             return Results.Created($"/api/organizations/{organizationId}/documents/{document.Id}", new
@@ -150,7 +168,7 @@ public static class DocumentEndpoints
         });
 
         org.MapGet("/documents/{documentId}/download", async (string organizationId, string documentId,
-            ClaimsPrincipal principal, AccessControl access, DeskDb db) =>
+            ClaimsPrincipal principal, AccessControl access, DeskDb db, CloudinaryStorage storage, HttpContext http) =>
         {
             var ctx = await access.ForRequestAsync(principal, organizationId);
             if (ctx is null) return NotMember();
@@ -159,11 +177,24 @@ public static class DocumentEndpoints
             var document = await db.Documents.Find(DocumentVisibility(ctx, scope)
                 & Builders<DeskDocument>.Filter.Eq(x => x.Id, documentId)).FirstOrDefaultAsync();
             if (document is null) return Results.NotFound();
-            return Results.File(document.Content, document.ContentType, document.FileName);
+            if (string.IsNullOrEmpty(document.CloudAssetId))
+                return Results.File(document.Content, document.ContentType, document.FileName);
+            if (!storage.Enabled)
+                return Results.Json(new { message = "Kho lưu trữ Cloudinary chưa được cấu hình trên máy chủ." },
+                    statusCode: StatusCodes.Status503ServiceUnavailable);
+            try
+            {
+                var bytes = await storage.DownloadAsync(document.CloudAssetId, http.RequestAborted);
+                return Results.File(bytes, document.ContentType, document.FileName);
+            }
+            catch (InvalidOperationException exception)
+            {
+                return Results.Json(new { message = exception.Message }, statusCode: StatusCodes.Status502BadGateway);
+            }
         });
 
         org.MapDelete("/documents/{documentId}", async (string organizationId, string documentId,
-            ClaimsPrincipal principal, AccessControl access, DeskDb db, AuditWriter audit) =>
+            ClaimsPrincipal principal, AccessControl access, DeskDb db, AuditWriter audit, CloudinaryStorage storage) =>
         {
             var ctx = await access.ForRequestAsync(principal, organizationId);
             if (ctx is null) return NotMember();
@@ -176,6 +207,17 @@ public static class DocumentEndpoints
             if (!Covers(ctx.Scope("documents.delete"), ctx, document.Department, DocumentPeople(document)))
                 return Denied();
             await db.Documents.DeleteOneAsync(x => x.Id == document.Id);
+            if (storage.Enabled && !string.IsNullOrEmpty(document.CloudPublicId))
+            {
+                try
+                {
+                    await storage.DeleteAsync(document.CloudPublicId, document.CloudResourceType ?? "raw", CancellationToken.None);
+                }
+                catch (Exception)
+                {
+                    // Tài liệu đã xóa khỏi hệ thống; tệp còn sót trên Cloudinary có thể dọn sau.
+                }
+            }
             await audit.WriteAsync(organizationId, ctx.UserId, "document.deleted", document.Id, document.Title);
             return Results.NoContent();
         });

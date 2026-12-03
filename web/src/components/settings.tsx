@@ -4,6 +4,7 @@ import { FormEvent, useState } from "react";
 import { useDesk } from "./desk-context";
 import { Icon } from "./icons";
 import { LanguageSwitch, useLanguage } from "@/lib/i18n";
+import { currentPushState, disablePush, enablePush, PushState } from "@/lib/push";
 import { Card, PageHeader } from "./ui";
 
 export type NotificationSettings = { tasks: boolean; meetings: boolean; approvals: boolean; delegations: boolean };
@@ -35,6 +36,7 @@ export function SettingsPage({ notificationSettings, onNotificationSettingsChang
             ))}
           </div>
         </Card>
+        <PushCard notificationSettings={notificationSettings} />
         <Card icon="activity" tone="blue" title={t("Ngôn ngữ hiển thị")}>
           <div className="settings-language">
             <p>{t("Chọn ngôn ngữ dùng trong ứng dụng.")}</p>
@@ -106,5 +108,45 @@ function PasswordForm() {
         {busy ? t("Đang lưu…") : t("Đổi mật khẩu")}
       </button>
     </form>
+  );
+}
+
+function PushCard({ notificationSettings }: { notificationSettings: NotificationSettings }) {
+  const { client, run } = useDesk();
+  const { t } = useLanguage();
+  const [state, setState] = useState<PushState>(() => currentPushState());
+  const [busy, setBusy] = useState(false);
+  const categories = notificationOptions.filter(({ key }) => notificationSettings[key]).map(({ key }) => key);
+
+  async function toggle() {
+    setBusy(true);
+    try {
+      const next = state === "on"
+        ? await run(() => disablePush(client), "Đã tắt thông báo trên trình duyệt này.")
+        : await run(() => enablePush(client, categories), "Đã bật thông báo trên trình duyệt này.");
+      setState(next ?? currentPushState());
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const description = {
+    unsupported: "Trình duyệt này không hỗ trợ thông báo đẩy. Trên iPhone/iPad, hãy thêm trang vào Màn hình chính rồi mở từ đó.",
+    blocked: "Bạn đã chặn thông báo cho trang này. Bấm biểu tượng ổ khóa cạnh thanh địa chỉ để cho phép lại, rồi tải lại trang.",
+    on: "Đang bật: bạn sẽ nhận thông báo kể cả khi đã đóng tab, theo các loại đã chọn ở trên.",
+    off: "Nhận thông báo về công việc, lịch họp, phê duyệt và ủy quyền kể cả khi đã đóng tab.",
+  }[state];
+
+  return (
+    <Card icon="bell" tone="blue" title={t("Thông báo trên trình duyệt")}>
+      <div className="settings-language">
+        <p>{t(description)}</p>
+        {(state === "on" || state === "off") && (
+          <button type="button" className={`btn ${state === "on" ? "" : "primary"}`} disabled={busy} onClick={() => void toggle()}>
+            {busy ? t("Đang xử lý…") : state === "on" ? t("Tắt thông báo") : t("Bật thông báo")}
+          </button>
+        )}
+      </div>
+    </Card>
   );
 }

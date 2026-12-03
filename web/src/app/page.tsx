@@ -21,6 +21,7 @@ import { ApiError, apiUrl, createClient, Home, loadSession, Me, Person, saveSess
 import { LanguageProvider, useLanguage } from "@/lib/i18n";
 import { can } from "@/lib/permissions";
 import { connectHub } from "@/lib/realtime";
+import { disablePush, syncPushCategories } from "@/lib/push";
 
 
 export default function Page() {
@@ -116,8 +117,10 @@ function Workspace({ session, onSession, onSignOut }: { session: Session; onSess
   }, []);
   useEffect(() => {
     notificationSettingsRef.current = notificationSettings;
+    const categories = (Object.keys(notificationSettings) as (keyof NotificationSettings)[]).filter((key) => notificationSettings[key]);
+    void syncPushCategories(client, categories).catch(() => undefined);
     window.localStorage.setItem(notificationStorageKey, JSON.stringify(notificationSettings));
-  }, [notificationSettings, notificationStorageKey]);
+  }, [client, notificationSettings, notificationStorageKey]);
   const refresh = useCallback(() => setTick((t) => t + 1), []);
   // Hồ sơ + danh bạ. Tải lại khi quyền thay đổi.
   const [profileVersion, setProfileVersion] = useState(0);
@@ -188,6 +191,11 @@ function Workspace({ session, onSession, onSignOut }: { session: Session; onSess
     });
   }, [session.accessToken, toast, refresh, t, onSignOut]);
 
+  const signOutAndUnsubscribe = useCallback(() => {
+    void disablePush(client);
+    onSignOut();
+  }, [client, onSignOut]);
+
   const switchOrganization = async (organizationId: string) => {
     try {
       onSession(await client.post<Session>("/api/auth/switch-organization", { organizationId }));
@@ -251,7 +259,7 @@ function Workspace({ session, onSession, onSignOut }: { session: Session; onSess
             onReadAll={() => setUnread(0)}
             navigate={navigate}
             onSwitchOrg={switchOrganization}
-            onSignOut={onSignOut}
+            onSignOut={signOutAndUnsubscribe}
             onToggleSidebar={() => setSidebarOpen((v) => !v)}
             pages={allowed}
           />
