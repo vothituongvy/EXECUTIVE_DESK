@@ -121,19 +121,22 @@ public static class WorkEndpoints
             var assigneeId = string.IsNullOrWhiteSpace(request.AssigneeId) ? ctx.UserId : request.AssigneeId;
             var assignee = await db.ActiveMemberAsync(organizationId, assigneeId);
             if (assignee is null || assignee.Kind == MemberKinds.Guest) return Invalid("Người nhận việc phải là thành viên nội bộ đang hoạt động.");
-            if (assigneeId != ctx.UserId && !CoversMember(ctx.Scope("tasks.assign"), ctx, assignee))
-                return Denied("Bạn không có quyền giao việc cho người này.");
-
             DeskProject? project = null;
             if (!string.IsNullOrWhiteSpace(request.ProjectId))
             {
                 project = await db.Projects.Find(x => x.OrganizationId == organizationId && x.Id == request.ProjectId && !x.Archived).FirstOrDefaultAsync();
                 if (project is null) return Invalid("Dự án không tồn tại hoặc đã lưu trữ.");
-                if (!Covers(ctx.Scope("tasks.create"), ctx, project.Department, [project.CreatedBy]))
+                var projectPeople = ProjectEndpoints.PeopleOf(project).ToHashSet();
+                if (!Covers(ctx.Scope("tasks.create"), ctx, project.Department, [project.CreatedBy]) && !projectPeople.Contains(ctx.UserId))
                     return Denied("Bạn không có quyền tạo việc trong dự án này.");
-                if (!string.IsNullOrEmpty(project.Department) && project.Department != assignee.Department)
-                    return Invalid("Dự án chỉ nhận công việc thuộc phòng ban của dự án.");
+                if (!string.IsNullOrEmpty(project.Department) && project.Department != assignee.Department && !projectPeople.Contains(assigneeId))
+                    return Invalid("Người nhận việc phải thuộc phòng ban của dự án hoặc là thành viên dự án.");
             }
+            // Quản lý / người tạo dự án được giao việc trong dự án cho thành viên dự án (kể cả khác phòng ban).
+            var leadsProject = project is not null && (project.ManagerId == ctx.UserId || project.CreatedBy == ctx.UserId)
+                && ProjectEndpoints.PeopleOf(project).Contains(assigneeId);
+            if (assigneeId != ctx.UserId && !leadsProject && !CoversMember(ctx.Scope("tasks.assign"), ctx, assignee))
+                return Denied("Bạn không có quyền giao việc cho người này.");
 
             var requestedBy = string.IsNullOrWhiteSpace(request.RequestedBy) ? ctx.UserId : request.RequestedBy;
             if (requestedBy != ctx.UserId && !ctx.SupportsUserIds.Contains(requestedBy))
@@ -218,8 +221,9 @@ public static class WorkEndpoints
                         if (project is null) return Invalid("Dự án không tồn tại hoặc đã lưu trữ.");
                         if (!Covers(ctx.Scope("tasks.update"), ctx, project.Department, [project.CreatedBy]))
                             return Denied("Bạn không có quyền chuyển công việc vào dự án này.");
-                        if (!string.IsNullOrEmpty(project.Department) && project.Department != task.Department)
-                            return Invalid("Dự án chỉ nhận công việc thuộc phòng ban của dự án.");
+                        if (!string.IsNullOrEmpty(project.Department) && project.Department != task.Department
+                            && !ProjectEndpoints.PeopleOf(project).Contains(task.AssigneeId))
+                            return Invalid("Người thực hiện phải thuộc phòng ban của dự án hoặc là thành viên dự án.");
                         task.ProjectId = project.Id;
                     }
                 }

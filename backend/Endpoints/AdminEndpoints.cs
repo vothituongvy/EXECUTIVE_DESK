@@ -57,6 +57,7 @@ public static class AdminEndpoints
 
             var members = await db.Memberships.Find(x => x.OrganizationId == organizationId && x.Status == MemberStatuses.Active).ToListAsync();
             var names = await db.NamesAsync(members.Select(m => m.UserId));
+            var avatars = await db.AvatarsAsync(members.Select(m => m.UserId));
             var roles = await db.Roles.Find(x => x.OrganizationId == organizationId).ToListAsync();
             var approverRoleIds = roles
                 .Where(r => new EffectivePermissions(r.Permissions).Has("approvals.approve"))
@@ -68,6 +69,7 @@ public static class AdminEndpoints
                 {
                     id = m.UserId,
                     name = names.GetValueOrDefault(m.UserId, ""),
+                    avatarUrl = avatars.GetValueOrDefault(m.UserId),
                     department = m.Department,
                     position = m.Position,
                     canApprove = m.RoleIds.Any(approverRoleIds.Contains)
@@ -98,6 +100,7 @@ public static class AdminEndpoints
                     id = m.UserId,
                     name = user?.DisplayName ?? "(không rõ)",
                     email = user?.Email ?? "",
+                    avatarUrl = user?.AvatarUrl,
                     department = m.Department,
                     position = m.Position,
                     kind = m.Kind,

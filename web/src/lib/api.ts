@@ -62,6 +62,7 @@ export type Me = {
   id: string;
   name: string;
   email: string;
+  avatarUrl?: string | null;
   organizationId: string;
   organizationName: string;
   department: string;
@@ -74,7 +75,7 @@ export type Me = {
   delegatedToMe: { grantorId: string; grantorName: string; permissions: string[] }[];
 };
 
-export type Person = { id: string; name: string; department: string; position: string; canApprove: boolean };
+export type Person = { id: string; name: string; department: string; position: string; canApprove: boolean; avatarUrl?: string | null };
 
 export type Project = {
   id: string;
@@ -89,6 +90,10 @@ export type Project = {
   completedCount: number;
   canEdit: boolean;
   canArchive: boolean;
+  managerId?: string | null;
+  managerName?: string | null;
+  memberIds?: string[];
+  members?: { id: string; name: string }[];
 };
 
 export type ChecklistItem = { key: string; title: string; done: boolean };
@@ -212,6 +217,7 @@ export type Member = {
   roles: string[];
   isOwner: boolean;
   supports: { id: string; name: string }[];
+  avatarUrl?: string | null;
 };
 
 export type Role = {

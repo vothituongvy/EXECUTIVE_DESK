@@ -13,6 +13,9 @@
 .settings-language p { margin-top: 3px; color: var(--muted); font-size: 13px; }
 .settings-form { max-width: 520px; }
 .settings-form .btn { align-self: flex-start; }
+.profile-avatar { display: flex; align-items: center; gap: 16px; }
+.profile-avatar-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.file-btn { flex-direction: row; cursor: pointer; font-weight: 500; }
 .guide { margin-top: 18px; padding: 16px 18px 14px; border: 1px solid var(--line); border-radius: 10px; background: #fafbfc; }
 .guide-head { display: flex; align-items: center; gap: 8px; color: var(--gold); }
 .guide-head strong { flex: 1; color: var(--ink); font-size: 14px; font-weight: 600; }
@@ -171,6 +174,15 @@ tbody tr:hover td { background: #fafaf7; }
 .cell { gap: 2px; padding: 4px 6px; border: 1.5px solid transparent; border-radius: 8px; font-size: 12px; font-weight: 600; }
 .cell select { min-height: 32px; padding: 2px 4px; font-size: 13px; }
 .cell.on { border-color: #c7d4e6; background: var(--primary-soft); color: var(--primary); }
+.project-team { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--ink-2); }
+.project-avatars { display: inline-flex; align-items: center; }
+.project-avatars .avatar { margin-left: -6px; border: 2px solid #fff; }
+.project-avatars .avatar:first-child { margin-left: 0; }
+.project-avatars small { margin-left: 4px; color: var(--muted); }
+.watchers summary { cursor: pointer; font-size: 14px; font-weight: 600; }
+.watchers[open] summary { margin-bottom: 4px; }
+.member-picker { display: flex; max-height: 220px; flex-direction: column; overflow: auto; margin-top: 6px; }
+.member-picker .check-line small { font-weight: 400; }
 .row-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .two-factor { display: flex; flex-direction: column; gap: 12px; }
 .two-factor-steps { margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.6; }

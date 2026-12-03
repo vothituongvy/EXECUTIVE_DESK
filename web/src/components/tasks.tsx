@@ -106,14 +106,22 @@ export function NewTaskModal({ onClose, projectId }: { onClose: () => void; proj
   const { t } = useLanguage();
   const projects = useResource(() => client.get<Project[]>("/projects"), []);
   const assignScope = scope("tasks.assign");
-  const canAssign = assignScope !== "none" && assignScope !== "own";
+  const [selectedProjectId, setSelectedProjectId] = useState(projectId ?? "");
+  const selectedProject = projects.data?.find((p) => p.id === selectedProjectId);
+  // Quản lý / người tạo dự án được giao việc cho thành viên dự án (kể cả khác phòng ban).
+  const projectTeam = selectedProject && (selectedProject.managerId === me.id || selectedProject.canEdit)
+    ? [...(selectedProject.memberIds ?? []), ...(selectedProject.managerId ? [selectedProject.managerId] : [])]
+    : [];
+  const canAssign = (assignScope !== "none" && assignScope !== "own") || projectTeam.length > 0;
   const assignable = people.filter((p) =>
     p.id === me.id
     || assignScope === "organization"
     || (assignScope === "department" && p.department === me.department)
-    || (assignScope !== "own" && assignScope !== "none" && me.supports.some((x) => x.id === p.id)));
+    || (assignScope !== "own" && assignScope !== "none" && me.supports.some((x) => x.id === p.id))
+    || projectTeam.includes(p.id));
   const [busy, setBusy] = useState(false);
   const [assigneeId, setAssigneeId] = useState(me.id);
+  const [watcherIds, setWatcherIds] = useState<string[]>([]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -127,8 +135,9 @@ export function NewTaskModal({ onClose, projectId }: { onClose: () => void; proj
       requestedBy: form.get("requestedBy") || null,
       priority: form.get("priority"),
       dueAt: due ? new Date(due).toISOString() : null,
-      projectId: form.get("projectId") || null,
+      projectId: selectedProjectId || null,
       recurrence: form.get("recurrence") || "none",
+      watcherIds: watcherIds.filter((id) => id !== assigneeId),
     }), t("Đã tạo công việc."));
     setBusy(false);
     if (result !== undefined) onClose();
@@ -145,7 +154,7 @@ export function NewTaskModal({ onClose, projectId }: { onClose: () => void; proj
         <label>{t("Mô tả")}<textarea name="description" rows={3} /></label>
         {projects.data && projects.data.length > 0 && (
           <label>{t("Dự án")}
-            <select name="projectId" defaultValue={projectId ?? ""}>
+            <select name="projectId" value={selectedProjectId} onChange={(e) => setSelectedProjectId(e.target.value)}>
               <option value="">{t("Không thuộc dự án")}</option>
               {projects.data.filter((project) => !project.archived).map((project) => (
                 <option key={project.id} value={project.id}>{project.name}</option>
@@ -187,6 +196,19 @@ export function NewTaskModal({ onClose, projectId }: { onClose: () => void; proj
             </label>
           )}
         </div>
+        <details className="watchers">
+          <summary>{t("Người theo dõi")} {watcherIds.length > 0 && `(${watcherIds.length})`} <span className="hint">— {t("nhận thông báo khi việc thay đổi")}</span></summary>
+          <div className="member-picker">
+            {people.filter((p) => p.id !== assigneeId).map((p) => (
+              <label key={p.id} className="check-line">
+                <input type="checkbox" checked={watcherIds.includes(p.id)}
+                  onChange={(e) => setWatcherIds((list) => e.target.checked ? [...list, p.id] : list.filter((x) => x !== p.id))} />
+                <Avatar name={p.name} size="sm" src={p.avatarUrl} />
+                <span>{p.id === me.id ? `${t("Tôi")} (${p.name})` : p.name}<small className="hint"> {p.department}</small></span>
+              </label>
+            ))}
+          </div>
+        </details>
         <div className="modal-actions">
           <button type="button" className="btn" onClick={onClose}>{t("Hủy")}</button>
           <button className="btn primary" disabled={busy}>{busy ? t("Đang lưu…") : t("Tạo việc")}</button>
@@ -197,7 +219,7 @@ export function NewTaskModal({ onClose, projectId }: { onClose: () => void; proj
 }
 
 export function TaskDetailModal({ task, onClose }: { task: TaskItem; onClose: () => void }) {
-  const { client, run } = useDesk();
+  const { client, run, people } = useDesk();
   const { language, t } = useLanguage();
   const [editing, setEditing] = useState(false);
   const projects = useResource(() => client.get<Project[]>("/projects"), []);
@@ -255,7 +277,7 @@ export function TaskDetailModal({ task, onClose }: { task: TaskItem; onClose: ()
       ) : (
         <>
           <dl className="details">
-            <dt>{t("Người thực hiện")}</dt><dd><Avatar name={task.assigneeName} size="sm" /> {task.assigneeName}</dd>
+            <dt>{t("Người thực hiện")}</dt><dd><Avatar name={task.assigneeName} size="sm" src={people.find((p) => p.id === task.assigneeId)?.avatarUrl} /> {task.assigneeName}</dd>
             <dt>{t("Người giao")}</dt><dd>{task.requestedByName}{task.createdByName !== task.requestedByName && <span className="hint"> ({t("tạo bởi")} {task.createdByName})</span>}</dd>
             {task.projectId && <><dt>{t("Dự án")}</dt><dd>{project?.name ?? t("Dự án")}</dd></>}
             <dt>{t("Hạn")}</dt><dd className={task.overdue ? "overdue" : ""}>{formatDate(task.dueAt, true, language)} · {relativeDue(task.dueAt, task.status === "done", language)}</dd>
@@ -365,7 +387,7 @@ const recurrenceLabels: Record<NonNullable<TaskItem["recurrence"]>, string> = {
 
 /** Bình luận trong công việc: mọi người xem được việc đều trao đổi được; người liên quan nhận thông báo. */
 function TaskComments({ task }: { task: TaskItem }) {
-  const { client, run } = useDesk();
+  const { client, run, people } = useDesk();
   const { language, t } = useLanguage();
   const comments = useResource(() => client.get<TaskComment[]>(`/tasks/${task.id}/comments`), [task.id]);
   const [text, setText] = useState("");
@@ -391,7 +413,7 @@ function TaskComments({ task }: { task: TaskItem }) {
       <ul className="comment-list">
         {(comments.data ?? []).map((comment, index) => (
           <li key={comment.id} className="comment">
-            <Avatar name={comment.authorName} index={index} size="sm" />
+            <Avatar name={comment.authorName} index={index} size="sm" src={people.find((p) => p.id === comment.authorId)?.avatarUrl} />
             <div>
               <div className="comment-meta"><strong>{comment.authorName}</strong> <span className="hint">{formatDate(comment.createdAt, true, language)}</span>
                 {comment.canDelete && (

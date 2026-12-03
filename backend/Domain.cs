@@ -12,6 +12,8 @@ public sealed class DeskUser
     public string DisplayName { get; set; } = "";
     public string PasswordHash { get; set; } = "";
     public string? LastOrganizationId { get; set; }
+    /// <summary>Ảnh đại diện dạng data URL (JPEG/PNG/WebP đã thu nhỏ ở trình duyệt, ≤ ~150 KB).</summary>
+    public string? AvatarUrl { get; set; }
     /// <summary>Tăng khi đổi/đặt lại mật khẩu hoặc đổi 2 lớp: mọi token cũ hết hiệu lực.</summary>
     public int TokenVersion { get; set; }
     /// <summary>Mật khẩu tạm do quản trị viên đặt: bắt đổi ở lần đăng nhập kế tiếp.</summary>
@@ -167,6 +169,9 @@ public sealed class DeskProject
     public string CreatedBy { get; set; } = "";
     public DateTime? DueAt { get; set; }
     public bool Archived { get; set; }
+    /// <summary>Quản lý dự án (sửa được dự án) và thành viên (thấy dự án, nhận việc trong dự án).</summary>
+    public string? ManagerId { get; set; }
+    public string[] MemberIds { get; set; } = [];
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 }
@@ -305,8 +310,9 @@ public sealed record CreateInvitationRequest(string? Email, string? DisplayName,
 public sealed record CreateDelegationRequest(string? DelegateUserId, string[]? Permissions, DateTime StartsAt, DateTime EndsAt, string? Reason);
 public sealed record CreateTaskRequest(string? Title, string? Description, string? AssigneeId, DateTime? DueAt, string? Priority, string? RequestedBy, string[]? WatcherIds, string? ProjectId, string? Recurrence = null);
 public sealed record UpdateTaskRequest(string? Title, string? Description, string? AssigneeId, DateTime? DueAt, string? Priority, string? Status, string? ProjectId, string? Recurrence = null);
-public sealed record CreateProjectRequest(string? Name, string? Description, string? Department, DateTime? DueAt);
-public sealed record UpdateProjectRequest(string? Name, string? Description, string? Department, DateTime? DueAt, bool? Archived);
+public sealed record CreateProjectRequest(string? Name, string? Description, string? Department, DateTime? DueAt, string? ManagerId = null, string[]? MemberIds = null);
+public sealed record UpdateProjectRequest(string? Name, string? Description, string? Department, DateTime? DueAt, bool? Archived, string? ManagerId = null, string[]? MemberIds = null);
+public sealed record UpdateProfileRequest(string? DisplayName, string? Avatar);
 public sealed record CreateChecklistItemRequest(string? Title);
 public sealed record UpdateChecklistItemRequest(bool Done);
 public sealed record CreateMeetingRequest(string? Title, string? Agenda, string? Location, DateTime StartsAt, DateTime EndsAt, string[]? AttendeeIds, string? OrganizerId);

@@ -71,7 +71,7 @@ export function MembersPage() {
               <tbody>
                 {filtered.map((m, index) => (
                   <tr key={m.id}>
-                    <td><div className="member-cell"><Avatar name={m.name} index={index} /><div><strong>{t(m.name)}{m.id === me.id && ` (${t("bạn")})`}</strong><span>{m.email}</span></div></div></td>
+                    <td><div className="member-cell"><Avatar name={m.name} index={index} src={m.avatarUrl} /><div><strong>{t(m.name)}{m.id === me.id && ` (${t("bạn")})`}</strong><span>{m.email}</span></div></div></td>
                     <td>{m.department ? t(m.department) : "—"}<br /><span className="hint">{t(m.position)}</span></td>
                     <td><div className="pills">{m.roles.length ? m.roles.map((r) => <span key={r} className="pill">{t(r)}</span>) : <span className="hint">Chưa có vai trò</span>}{m.kind === "guest" && <Badge tone="violet">Khách</Badge>}</div>
                       {m.supports.length > 0 && <span className="hint">{t("Hỗ trợ")}: {m.supports.map((s) => s.name).join(", ")}</span>}</td>

@@ -105,7 +105,7 @@ export function Header({ session, quickCreate, activity, unread, onReadAll, navi
 
         <div className="dropdown">
           <button className="user-btn" onClick={(e) => { e.stopPropagation(); setMenu(menu === "user" ? null : "user"); }} aria-haspopup="menu">
-            <Avatar name={me.name} />
+            <Avatar name={me.name} src={me.avatarUrl} />
             <span className="user-text hide-md"><strong>{me.name}</strong><small>{t(me.position || me.roles[0]?.name || "Thành viên")}</small></span>
             <Icon name="chevronDown" size={14} />
           </button>
@@ -244,7 +244,7 @@ function GlobalSearch({ pages, navigate }: { pages: NavItem[]; navigate: (sectio
                 {results!.approvals.map((approval) => <button key={approval.id} onClick={() => pick({ approval })}><Icon name="approval" /><span>{approval.title}<small>{approval.requesterName} · {t(approvalStatusLabels[approval.status])}</small></span></button>)}
               </ResultGroup>
               <ResultGroup title={t("Đồng nghiệp")} show={results!.people.length > 0}>
-                {results!.people.map((person) => <div key={person.id} className="search-person"><Avatar name={person.name} size="sm" /><span>{t(person.name)}<small>{t(person.position || "—")} · {t(person.department)}</small></span></div>)}
+                {results!.people.map((person) => <div key={person.id} className="search-person"><Avatar name={person.name} size="sm" src={person.avatarUrl} /><span>{t(person.name)}<small>{t(person.position || "—")} · {t(person.department)}</small></span></div>)}
               </ResultGroup>
             </>
           )}

@@ -7,7 +7,7 @@ import { LanguageSwitch, useLanguage } from "@/lib/i18n";
 import { currentPushState, disablePush, enablePush, PushState } from "@/lib/push";
 import { saveSession } from "@/lib/api";
 import { TwoFactorPanel } from "./two-factor";
-import { Card, PageHeader } from "./ui";
+import { Avatar, Card, PageHeader } from "./ui";
 
 export type NotificationSettings = { tasks: boolean; meetings: boolean; approvals: boolean; delegations: boolean };
 const notificationOptions: { key: keyof NotificationSettings; label: string }[] = [
@@ -25,8 +25,9 @@ export function SettingsPage({ notificationSettings, onNotificationSettingsChang
 
   return (
     <>
-      <PageHeader icon="settings" tone="blue" title="Cài đặt" description="Quản lý ngôn ngữ, thông báo và mật khẩu tài khoản." />
+      <PageHeader icon="settings" tone="blue" title="Cài đặt" description="Quản lý hồ sơ, ngôn ngữ, thông báo và bảo mật tài khoản." />
       <div className="settings-content">
+        <ProfileCard />
         <Card icon="bell" tone="blue" title={t("Cài đặt thông báo")}>
           <div className="notification-settings">
             {notificationOptions.map(({ key, label }) => (
@@ -162,6 +163,83 @@ function TwoFactorCard() {
   return (
     <Card icon="shield" tone="green" title={t("Xác thực 2 lớp")}>
       <TwoFactorPanel client={client} basePath="/api/me/two-factor" />
+    </Card>
+  );
+}
+
+/** Thu nhỏ ảnh về 160×160 (cắt giữa) dạng JPEG để lưu gọn làm ảnh đại diện. */
+async function resizeAvatar(file: File): Promise<string> {
+  const url = URL.createObjectURL(file);
+  try {
+    const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error("Không đọc được ảnh. Hãy chọn tệp JPG hoặc PNG."));
+      img.src = url;
+    });
+    const size = 160;
+    const side = Math.min(image.naturalWidth, image.naturalHeight);
+    const canvas = document.createElement("canvas");
+    canvas.width = size;
+    canvas.height = size;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Trình duyệt không hỗ trợ xử lý ảnh.");
+    context.drawImage(image, (image.naturalWidth - side) / 2, (image.naturalHeight - side) / 2, side, side, 0, 0, size, size);
+    return canvas.toDataURL("image/jpeg", 0.85);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+function ProfileCard() {
+  const { client, run, me } = useDesk();
+  const { t } = useLanguage();
+  const [name, setName] = useState(me.name);
+  const [avatar, setAvatar] = useState<string | null>(me.avatarUrl ?? null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function pick(file: File | undefined) {
+    setError("");
+    if (!file) return;
+    if (!file.type.startsWith("image/")) return setError(t("Hãy chọn một tệp ảnh."));
+    if (file.size > 10 * 1024 * 1024) return setError(t("Ảnh quá lớn (tối đa 10 MB)."));
+    try {
+      setAvatar(await resizeAvatar(file));
+    } catch (cause) {
+      setError(cause instanceof Error ? t(cause.message) : t("Không đọc được ảnh."));
+    }
+  }
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    const result = await run(
+      () => client.patch<{ name: string; avatarUrl: string | null }>("/api/me/profile", { displayName: name, avatar: avatar ?? "" }),
+      "Đã cập nhật hồ sơ.",
+    );
+    setBusy(false);
+    if (result) window.dispatchEvent(new Event("executive-desk:profile-changed"));
+  }
+
+  return (
+    <Card icon="user" tone="blue" title={t("Hồ sơ cá nhân")} subtitle={t("Tên và ảnh đại diện hiển thị với đồng nghiệp trong tổ chức.")}>
+      <form className="form settings-form profile-form" onSubmit={save}>
+        <div className="profile-avatar">
+          <Avatar name={name || me.name} size="lg" src={avatar} />
+          <div className="profile-avatar-actions">
+            <label className="btn small file-btn">
+              <Icon name="edit" size={14} /> {t("Chọn ảnh")}
+              <input type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ""; }} hidden />
+            </label>
+            {avatar && <button type="button" className="btn small" onClick={() => setAvatar(null)}>{t("Bỏ ảnh")}</button>}
+          </div>
+        </div>
+        <label>{t("Tên hiển thị")}<input value={name} onChange={(e) => setName(e.target.value)} minLength={2} maxLength={100} required autoComplete="name" /></label>
+        <label>{t("Email")}<input value={me.email} readOnly disabled /></label>
+        {error && <div className="alert error" role="alert"><Icon name="alert" /><span>{error}</span></div>}
+        <button className="btn primary" disabled={busy}>{busy ? t("Đang lưu…") : t("Lưu hồ sơ")}</button>
+      </form>
     </Card>
   );
 }

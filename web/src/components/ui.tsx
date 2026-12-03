@@ -84,7 +84,11 @@ export function Empty({ title, description, action, icon = "inbox" }: { title: s
   );
 }
 
-export function Avatar({ name, index = 0, size = "md" }: { name: string; index?: number; size?: "sm" | "md" }) {
+export function Avatar({ name, index = 0, size = "md", src }: { name: string; index?: number; size?: "sm" | "md" | "lg"; src?: string | null }) {
+  if (src) {
+    // eslint-disable-next-line @next/next/no-img-element -- ảnh đại diện là data URL nhỏ, không cần tối ưu qua next/image
+    return <img className={`avatar avatar-img ${size}`} src={src} alt="" aria-hidden />;
+  }
   return <span className={`avatar avatar-${index % 5} ${size}`} aria-hidden>{initials(name) || "?"}</span>;
 }
 

@@ -33,6 +33,7 @@ public static class PushCategories
     public static string? FromEvent(string eventName) => eventName.Split('.')[0] switch
     {
         "task" => "tasks",
+        "project" => "tasks",
         "meeting" => "meetings",
         "approval" => "approvals",
         "delegation" => "delegations",
@@ -67,6 +68,7 @@ public static class PushCategories
         {
             "task.assigned" => new PushMessage("Bạn có công việc mới", Body(title), "/", tag),
             "task.updated" => new PushMessage("Công việc vừa được cập nhật", Body(title), "/", tag),
+            "project.added" => new PushMessage("Bạn được thêm vào dự án", Body(title), "/", tag),
             "task.commented" => new PushMessage($"Bình luận mới: {title}",
                 Body(string.IsNullOrWhiteSpace(Get("by")) ? Get("excerpt") : $"{Get("by")}: {Get("excerpt")}"), "/", tag),
             "meeting.invited" => new PushMessage("Lời mời họp mới",

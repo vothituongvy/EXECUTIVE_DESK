@@ -195,6 +195,7 @@ public static class AuthEndpoints
                 id = user.Id,
                 name = user.DisplayName,
                 email = user.Email,
+                avatarUrl = user.AvatarUrl,
                 organizationId,
                 organizationName = organization.Name,
                 department = membership.Department,
@@ -209,6 +210,51 @@ public static class AuthEndpoints
                     .Select(g => new { grantorId = g.Key, grantorName = names.GetValueOrDefault(g.Key, ""), permissions = g.Select(x => x.Permission) })
             });
         }).RequireAuthorization("TenantUser");
+
+        // Hồ sơ cá nhân: mỗi người tự đổi tên hiển thị và ảnh đại diện.
+        app.MapPatch("/api/me/profile", async (UpdateProfileRequest request, ClaimsPrincipal principal, DeskDb db) =>
+        {
+            var userId = principal.GetUserId();
+            if (userId is null) return Results.Unauthorized();
+            var update = new List<UpdateDefinition<DeskUser>>();
+            string? name = null;
+            if (request.DisplayName is not null)
+            {
+                name = request.DisplayName.Trim();
+                if (name.Length is < 2 or > 100 || name.Any(char.IsControl))
+                    return Results.BadRequest(new { message = "Tên hiển thị cần từ 2 đến 100 ký tự." });
+                update.Add(Builders<DeskUser>.Update.Set(x => x.DisplayName, name));
+            }
+            if (request.Avatar is not null)
+            {
+                var avatar = request.Avatar.Trim();
+                if (avatar.Length == 0)
+                {
+                    update.Add(Builders<DeskUser>.Update.Set(x => x.AvatarUrl, null));
+                }
+                else
+                {
+                    var allowed = avatar.StartsWith("data:image/jpeg;base64,", StringComparison.Ordinal)
+                        || avatar.StartsWith("data:image/png;base64,", StringComparison.Ordinal)
+                        || avatar.StartsWith("data:image/webp;base64,", StringComparison.Ordinal);
+                    if (!allowed || avatar.Length > 200_000)
+                        return Results.BadRequest(new { message = "Ảnh đại diện phải là JPG, PNG hoặc WebP và nhỏ hơn 150 KB." });
+                    try
+                    {
+                        Convert.FromBase64String(avatar[(avatar.IndexOf(',') + 1)..]);
+                    }
+                    catch (FormatException)
+                    {
+                        return Results.BadRequest(new { message = "Ảnh đại diện không hợp lệ." });
+                    }
+                    update.Add(Builders<DeskUser>.Update.Set(x => x.AvatarUrl, avatar));
+                }
+            }
+            if (update.Count == 0) return Results.BadRequest(new { message = "Không có thay đổi." });
+            await db.Users.UpdateOneAsync(x => x.Id == userId, Builders<DeskUser>.Update.Combine(update));
+            var user = await db.Users.Find(x => x.Id == userId).FirstOrDefaultAsync();
+            return Results.Ok(new { name = user?.DisplayName, avatarUrl = user?.AvatarUrl });
+        }).RequireAuthorization("TenantUser").WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(256 * 1024));
 
         // Chấp nhận lời mời: người mới đặt mật khẩu; người đã có tài khoản xác nhận bằng mật khẩu hiện tại.
         app.MapPost("/api/auth/invitations/accept", async (AcceptInvitationRequest request, DeskDb db,

@@ -6,13 +6,13 @@ import { formatDate, taskStatusLabels, toLocalInput } from "@/lib/format";
 import { useDesk, useResource } from "./desk-context";
 import { Icon } from "./icons";
 import { NewTaskModal, TaskDetailModal } from "./tasks";
-import { AsyncButton, Card, Empty, ErrorBox, Loading, Modal, PageHeader } from "./ui";
+import { AsyncButton, Avatar, Card, Empty, ErrorBox, Loading, Modal, PageHeader } from "./ui";
 import { useLanguage } from "@/lib/i18n";
 
 const columns: TaskItem["status"][] = ["todo", "in_progress", "blocked", "done"];
 
 export function ProjectsPage() {
-  const { client, can, run } = useDesk();
+  const { client, can, run, people } = useDesk();
   const { t, language } = useLanguage();
   const [archived, setArchived] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -24,6 +24,11 @@ export function ProjectsPage() {
   async function setArchivedState(project: Project, next: boolean) {
     await run(() => client.patch(`/projects/${project.id}`, { archived: next }),
       next ? t("Đã lưu trữ dự án.") : t("Đã khôi phục dự án."));
+  }
+
+  async function deleteProject(project: Project) {
+    const ok = await run(async () => { await client.del(`/projects/${project.id}`); return true; }, t("Đã xóa dự án."));
+    if (ok) projects.reload();
   }
 
   return (
@@ -48,6 +53,17 @@ export function ProjectsPage() {
                     <span className="project-card-head"><span className="card-icon tone-blue"><Icon name="grid" /></span><strong>{project.name}</strong></span>
                     <span className="project-description">{project.description || t("Chưa có mô tả.")}</span>
                     <span className="project-meta">{project.department || t("Toàn tổ chức")} · {project.taskCount} {t("công việc")}</span>
+                    {(project.managerName || (project.members?.length ?? 0) > 0) && (
+                      <span className="project-team">
+                        {project.managerName && <span>{t("Quản lý")}: <strong>{project.managerName}</strong></span>}
+                        {(project.members?.length ?? 0) > 0 && (
+                          <span className="project-avatars" title={project.members!.map((m) => m.name).join(", ")}>
+                            {project.members!.slice(0, 5).map((m, i) => <Avatar key={m.id} name={m.name} index={i} size="sm" src={people.find((p) => p.id === m.id)?.avatarUrl} />)}
+                            {project.members!.length > 5 && <small>+{project.members!.length - 5}</small>}
+                          </span>
+                        )}
+                      </span>
+                    )}
                     <span className="project-progress"><i style={{ width: `${project.taskCount ? project.completedCount / project.taskCount * 100 : 0}%` }} /></span>
                     <span className="project-foot">
                       <span>{project.completedCount}/{project.taskCount} {t("hoàn thành")}</span>
@@ -60,6 +76,12 @@ export function ProjectsPage() {
                       {project.canArchive && (
                         <AsyncButton className="btn small" onClick={() => setArchivedState(project, !project.archived)}>
                           {project.archived ? t("Khôi phục") : t("Lưu trữ")}
+                        </AsyncButton>
+                      )}
+                      {project.canArchive && (
+                        <AsyncButton className="btn small danger" onClick={() => deleteProject(project)}
+                          confirm={`${t("Xóa dự án")} “${project.name}”? ${t("Các công việc trong dự án vẫn được giữ lại, chỉ bỏ liên kết với dự án.")}`}>
+                          <Icon name="trash" size={14} />{t("Xóa")}
                         </AsyncButton>
                       )}
                     </div>
@@ -155,6 +177,10 @@ function ProjectForm({ project, onClose }: { project?: Project; onClose: () => v
   const [busy, setBusy] = useState(false);
   const canChooseDepartment = scope(project ? "tasks.update" : "tasks.create") === "organization";
   const departments = [...new Set(people.map((person) => person.department).filter(Boolean))].sort();
+  const [managerId, setManagerId] = useState(project?.managerId ?? (project ? "" : me.id));
+  const [memberIds, setMemberIds] = useState<string[]>(project?.memberIds ?? []);
+  const [memberFilter, setMemberFilter] = useState("");
+  const candidates = people.filter((p) => `${p.name} ${p.department} ${p.position}`.toLowerCase().includes(memberFilter.toLowerCase()));
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -166,6 +192,8 @@ function ProjectForm({ project, onClose }: { project?: Project; onClose: () => v
       description: form.get("description"),
       department: canChooseDepartment || !project ? form.get("department") : undefined,
       dueAt: due ? new Date(due).toISOString() : null,
+      managerId,
+      memberIds,
     };
     const result = await run(
       () => project ? client.patch(`/projects/${project.id}`, body) : client.post("/projects", body),
@@ -189,6 +217,28 @@ function ProjectForm({ project, onClose }: { project?: Project; onClose: () => v
           </label>
         ) : <input type="hidden" name="department" value={project?.department ?? me.department} readOnly />}
         <label>{t("Hạn dự án")}<input name="dueAt" type="datetime-local" defaultValue={project?.dueAt ? toLocalInput(new Date(project.dueAt)) : ""} /></label>
+        <label>{t("Quản lý dự án")}
+          <select value={managerId} onChange={(e) => setManagerId(e.target.value)}>
+            <option value="">{t("Chưa chọn")}</option>
+            {people.map((p) => <option key={p.id} value={p.id}>{p.id === me.id ? `${t("Tôi")} (${p.name})` : `${p.name}${p.department ? ` · ${p.department}` : ""}`}</option>)}
+          </select>
+          <span className="hint">{t("Quản lý dự án được sửa, lưu trữ dự án và giao việc trong dự án.")}</span>
+        </label>
+        <fieldset className="picker">
+          <legend>{t("Thành viên dự án")} ({memberIds.length})</legend>
+          <input type="search" value={memberFilter} onChange={(e) => setMemberFilter(e.target.value)} placeholder={t("Tìm người…")} aria-label={t("Tìm người…")} />
+          <div className="member-picker">
+            {candidates.map((p) => (
+              <label key={p.id} className="check-line">
+                <input type="checkbox" checked={memberIds.includes(p.id)}
+                  onChange={(e) => setMemberIds((list) => e.target.checked ? [...list, p.id] : list.filter((x) => x !== p.id))} />
+                <Avatar name={p.name} size="sm" src={p.avatarUrl} />
+                <span>{p.name}<small className="hint"> {p.department}{p.position && ` · ${p.position}`}</small></span>
+              </label>
+            ))}
+          </div>
+          <span className="hint">{t("Thành viên thấy dự án và nhận được việc trong dự án, kể cả khi thuộc phòng ban khác.")}</span>
+        </fieldset>
         <div className="modal-actions">
           <button type="button" className="btn" onClick={onClose}>{t("Hủy")}</button>
           <button className="btn primary" disabled={busy}>{busy ? t("Đang lưu…") : t(project ? "Lưu thay đổi" : "Tạo dự án")}</button>

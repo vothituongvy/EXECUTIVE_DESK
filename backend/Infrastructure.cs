@@ -99,6 +99,15 @@ public sealed class DeskDb(IMongoDatabase database)
         return users.ToDictionary(x => x.Id, x => x.DisplayName);
     }
 
+    public async Task<Dictionary<string, string>> AvatarsAsync(IEnumerable<string?> userIds)
+    {
+        var ids = userIds.Where(x => !string.IsNullOrEmpty(x)).Select(x => x!).Distinct().ToArray();
+        if (ids.Length == 0) return [];
+        var users = await Users.Find(x => ids.Contains(x.Id) && x.AvatarUrl != null)
+            .Project(x => new { x.Id, x.AvatarUrl }).ToListAsync();
+        return users.Where(x => !string.IsNullOrEmpty(x.AvatarUrl)).ToDictionary(x => x.Id, x => x.AvatarUrl!);
+    }
+
     public async Task<DeskMembership?> ActiveMemberAsync(string organizationId, string userId) =>
         await Memberships.Find(x => x.OrganizationId == organizationId && x.UserId == userId && x.Status == MemberStatuses.Active)
             .FirstOrDefaultAsync();

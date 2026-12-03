@@ -135,6 +135,12 @@ function Workspace({ session, onSession, onSignOut }: { session: Session; onSess
   // Hồ sơ + danh bạ. Tải lại khi quyền thay đổi.
   const [profileVersion, setProfileVersion] = useState(0);
   useEffect(() => {
+    // Trang Cài đặt phát sự kiện này sau khi đổi tên/ảnh đại diện để tải lại hồ sơ.
+    const reload = () => setProfileVersion((v) => v + 1);
+    window.addEventListener("executive-desk:profile-changed", reload);
+    return () => window.removeEventListener("executive-desk:profile-changed", reload);
+  }, []);
+  useEffect(() => {
     let alive = true;
     Promise.all([client.get<Me>("/api/me"), client.get<Person[]>("/directory").catch(() => [] as Person[])])
       .then(([profile, directory]) => {
@@ -175,6 +181,7 @@ function Workspace({ session, onSession, onSignOut }: { session: Session; onSess
     const messages: Record<string, (p: Record<string, unknown>) => [string, IconName, Section, keyof NotificationSettings]> = {
       "task.assigned": (p) => [`${t("Bạn được giao việc:")} ${p.title}`, "tasks", "tasks", "tasks"],
       "task.updated": (p) => [`${t("Công việc")} “${p.title}” ${t("vừa được cập nhật")}`, "tasks", "tasks", "tasks"],
+      "project.added": (p) => [`${t("Bạn được thêm vào dự án")} “${p.title}”`, "grid", "projects", "tasks"],
       "task.commented": (p) => [`${p.by} ${t("bình luận trong")} “${p.title}”: ${p.excerpt}`, "tasks", "tasks", "tasks"],
       "meeting.invited": (p) => [`${p.organizer} ${t("mời bạn họp:")} ${p.title}`, "calendar", "meetings", "meetings"],
       "meeting.updated": (p) => [`${t("Cuộc họp")} “${p.title}” ${t("đổi thời gian")}`, "calendar", "meetings", "meetings"],

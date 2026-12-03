@@ -30,11 +30,12 @@ public static class ProjectEndpoints
                 x => x.Key!,
                 x => (total: x.Count(), done: x.Count(task => task.Status == TaskStatuses.Done)));
 
-            return Results.Ok(projects.Select(project => ProjectDto(project, ctx, counts.GetValueOrDefault(project.Id))));
+            var names = await db.NamesAsync(projects.SelectMany(PeopleOf));
+            return Results.Ok(projects.Select(project => ProjectDto(project, ctx, counts.GetValueOrDefault(project.Id), names)));
         });
 
         org.MapPost("/projects", async (string organizationId, CreateProjectRequest request, ClaimsPrincipal principal,
-            AccessControl access, DeskDb db, AuditWriter audit) =>
+            AccessControl access, DeskDb db, AuditWriter audit, Notifier notifier) =>
         {
             var ctx = await access.ForRequestAsync(principal, organizationId);
             if (ctx is null) return NotMember();
@@ -48,6 +49,9 @@ public static class ProjectEndpoints
                 return Denied("Bạn chỉ có thể tạo dự án cho phòng ban của mình.");
             if (scope < DataScope.Department) department = ctx.Department;
 
+            var (team, teamError) = await TeamAsync(db, organizationId, request.ManagerId, request.MemberIds);
+            if (teamError is not null) return Invalid(teamError);
+
             var project = new DeskProject
             {
                 OrganizationId = organizationId,
@@ -55,26 +59,30 @@ public static class ProjectEndpoints
                 Description = Trim(request.Description, 2000),
                 Department = department,
                 CreatedBy = ctx.UserId,
-                DueAt = request.DueAt?.ToUniversalTime()
+                DueAt = request.DueAt?.ToUniversalTime(),
+                ManagerId = team.ManagerId,
+                MemberIds = team.MemberIds
             };
             await db.Projects.InsertOneAsync(project);
             await audit.WriteAsync(organizationId, ctx.UserId, "project.created", project.Id, project.Name);
-            return Results.Created($"/api/organizations/{organizationId}/projects/{project.Id}", ProjectDto(project, ctx, (0, 0)));
+            await notifier.ToUsersAsync(organizationId, PeopleOf(project).Where(x => x != ctx.UserId), "project.added",
+                new { id = project.Id, title = project.Name });
+            var names = await db.NamesAsync(PeopleOf(project));
+            return Results.Created($"/api/organizations/{organizationId}/projects/{project.Id}", ProjectDto(project, ctx, (0, 0), names));
         });
 
         org.MapPatch("/projects/{projectId}", async (string organizationId, string projectId, UpdateProjectRequest request,
-            ClaimsPrincipal principal, AccessControl access, DeskDb db, AuditWriter audit) =>
+            ClaimsPrincipal principal, AccessControl access, DeskDb db, AuditWriter audit, Notifier notifier) =>
         {
             var ctx = await access.ForRequestAsync(principal, organizationId);
             if (ctx is null) return NotMember();
             var project = await FindVisibleProjectAsync(db, ctx, projectId);
             if (project is null) return Results.NotFound();
 
-            var canEdit = project.CreatedBy == ctx.UserId
-                || Covers(ctx.Scope("tasks.update"), ctx, project.Department, [project.CreatedBy]);
-            var canArchive = project.CreatedBy == ctx.UserId
-                || Covers(ctx.Scope("tasks.delete"), ctx, project.Department, [project.CreatedBy]);
-            if ((request.Name is not null || request.Description is not null || request.Department is not null || request.DueAt is not null)
+            var canEdit = CanEdit(project, ctx);
+            var canArchive = CanArchive(project, ctx);
+            if ((request.Name is not null || request.Description is not null || request.Department is not null || request.DueAt is not null
+                    || request.ManagerId is not null || request.MemberIds is not null)
                 && !canEdit) return Denied("Bạn không có quyền sửa dự án này.");
             if (request.Archived is not null && !canArchive) return Denied("Bạn không có quyền lưu trữ dự án này.");
 
@@ -94,14 +102,45 @@ public static class ProjectEndpoints
             }
             if (request.DueAt is not null) project.DueAt = request.DueAt.Value.ToUniversalTime();
             if (request.Archived is not null) project.Archived = request.Archived.Value;
+            var previousPeople = PeopleOf(project).ToHashSet();
+            if (request.ManagerId is not null || request.MemberIds is not null)
+            {
+                var (team, teamError) = await TeamAsync(db, organizationId,
+                    request.ManagerId ?? project.ManagerId, request.MemberIds ?? project.MemberIds);
+                if (teamError is not null) return Invalid(teamError);
+                project.ManagerId = team.ManagerId;
+                project.MemberIds = team.MemberIds;
+            }
             project.UpdatedAt = DateTime.UtcNow;
             await db.Projects.ReplaceOneAsync(x => x.Id == project.Id, project);
             await audit.WriteAsync(organizationId, ctx.UserId, "project.updated", project.Id, project.Name);
-            return Results.Ok(ProjectDto(project, ctx, (0, 0)));
+            var added = PeopleOf(project).Where(x => !previousPeople.Contains(x) && x != ctx.UserId).ToArray();
+            if (added.Length > 0)
+                await notifier.ToUsersAsync(organizationId, added, "project.added", new { id = project.Id, title = project.Name });
+            var names = await db.NamesAsync(PeopleOf(project));
+            return Results.Ok(ProjectDto(project, ctx, (0, 0), names));
+        });
+
+        // Xóa dự án: công việc trong dự án được giữ lại (chỉ bỏ liên kết với dự án).
+        org.MapDelete("/projects/{projectId}", async (string organizationId, string projectId, ClaimsPrincipal principal,
+            AccessControl access, DeskDb db, AuditWriter audit) =>
+        {
+            var ctx = await access.ForRequestAsync(principal, organizationId);
+            if (ctx is null) return NotMember();
+            var project = await FindVisibleProjectAsync(db, ctx, projectId);
+            if (project is null) return Results.NotFound(new { message = "Không tìm thấy dự án." });
+            if (!CanArchive(project, ctx)) return Denied("Bạn không có quyền xóa dự án này.");
+            var detached = await db.Tasks.UpdateManyAsync(x => x.OrganizationId == organizationId && x.ProjectId == project.Id,
+                Builders<DeskTask>.Update.Set(x => x.ProjectId, null));
+            await db.Projects.DeleteOneAsync(x => x.Id == project.Id);
+            await audit.WriteAsync(organizationId, ctx.UserId, "project.deleted", project.Id,
+                $"{project.Name} ({detached.ModifiedCount} công việc được giữ lại)");
+            return Results.NoContent();
         });
     }
 
-    private static object ProjectDto(DeskProject project, MemberContext ctx, (int total, int done) counts) => new
+    private static object ProjectDto(DeskProject project, MemberContext ctx, (int total, int done) counts,
+        Dictionary<string, string> names) => new
     {
         project.Id,
         project.Name,
@@ -111,13 +150,44 @@ public static class ProjectEndpoints
         project.Archived,
         project.CreatedAt,
         project.UpdatedAt,
+        project.ManagerId,
+        managerName = project.ManagerId is null ? null : names.GetValueOrDefault(project.ManagerId),
+        memberIds = project.MemberIds,
+        members = project.MemberIds.Select(id => new { id, name = names.GetValueOrDefault(id, "") }),
         taskCount = counts.total,
         completedCount = counts.done,
-        canEdit = project.CreatedBy == ctx.UserId
-            || Covers(ctx.Scope("tasks.update"), ctx, project.Department, [project.CreatedBy]),
-        canArchive = project.CreatedBy == ctx.UserId
-            || Covers(ctx.Scope("tasks.delete"), ctx, project.Department, [project.CreatedBy])
+        canEdit = CanEdit(project, ctx),
+        canArchive = CanArchive(project, ctx)
     };
+
+    /// <summary>Người tạo, quản lý dự án hoặc người có quyền sửa việc trong phạm vi đều sửa được dự án.</summary>
+    private static bool CanEdit(DeskProject project, MemberContext ctx) =>
+        project.CreatedBy == ctx.UserId || project.ManagerId == ctx.UserId
+        || Covers(ctx.Scope("tasks.update"), ctx, project.Department, [project.CreatedBy]);
+
+    private static bool CanArchive(DeskProject project, MemberContext ctx) =>
+        project.CreatedBy == ctx.UserId || project.ManagerId == ctx.UserId
+        || Covers(ctx.Scope("tasks.delete"), ctx, project.Department, [project.CreatedBy]);
+
+    internal static IEnumerable<string> PeopleOf(DeskProject project) =>
+        project.MemberIds.Append(project.ManagerId ?? "").Where(x => !string.IsNullOrEmpty(x)).Distinct();
+
+    private sealed record Team(string? ManagerId, string[] MemberIds);
+
+    /// <summary>Kiểm tra quản lý và thành viên dự án đều là thành viên nội bộ đang hoạt động.</summary>
+    private static async Task<(Team Team, string? Error)> TeamAsync(DeskDb db, string organizationId, string? managerId, string[]? memberIds)
+    {
+        var manager = string.IsNullOrWhiteSpace(managerId) ? null : managerId.Trim();
+        var members = (memberIds ?? []).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct().Take(50).ToArray();
+        var all = members.Append(manager ?? "").Where(x => x.Length > 0).Distinct().ToArray();
+        if (all.Length > 0)
+        {
+            var valid = await db.Memberships.CountDocumentsAsync(x => x.OrganizationId == organizationId && all.Contains(x.UserId)
+                && x.Status == MemberStatuses.Active && x.Kind == MemberKinds.Member);
+            if (valid != all.Length) return (new Team(null, []), "Quản lý và thành viên dự án phải là thành viên nội bộ đang hoạt động.");
+        }
+        return (new Team(manager, members), null);
+    }
 
     private static async Task<DeskProject?> FindVisibleProjectAsync(DeskDb db, MemberContext ctx, string projectId)
     {
@@ -140,9 +210,11 @@ public static class ProjectEndpoints
             .Where(x => !string.IsNullOrEmpty(x)).Select(x => x!).ToArray();
 
         if (scope == DataScope.Organization) return (filter, linkedProjectIds);
-        var ownedByMe = scope == DataScope.Own
+        var ownedByMe = (scope == DataScope.Own
             ? projectFilter.Eq(x => x.CreatedBy, ctx.UserId)
-            : projectFilter.In(x => x.CreatedBy, ctx.People);
+            : projectFilter.In(x => x.CreatedBy, ctx.People))
+            | projectFilter.AnyIn(x => x.MemberIds, ctx.People)
+            | projectFilter.In(x => x.ManagerId, ctx.People);
         if (scope == DataScope.Department)
             filter &= projectFilter.Eq(x => x.Department, ctx.Department) | ownedByMe
                 | projectFilter.In(x => x.Id, linkedProjectIds);
