@@ -265,7 +265,9 @@ public static class AdminEndpoints
             await audit.WriteAsync(organizationId, ctx.UserId, "invitation.created", invitation.Id, email);
 
             // Chưa tích hợp dịch vụ email: trả đường dẫn để người mời gửi thủ công.
-            var webUrl = configuration["App:WebUrl"] ?? "http://localhost:3000";
+            var webUrl = configuration["App:WebUrl"];
+            if (string.IsNullOrWhiteSpace(webUrl)) webUrl = configuration["Cors:Origins:0"];
+            if (string.IsNullOrWhiteSpace(webUrl)) webUrl = "http://localhost:3000";
             return Results.Created($"/api/organizations/{organizationId}/invitations/{invitation.Id}", new
             {
                 invitation.Id,
