@@ -183,6 +183,7 @@ Mọi endpoint dưới `/api/organizations/{organizationId}` yêu cầu JWT củ
 - Dự án & tài liệu: `GET|POST /projects`, `PATCH /projects/{id}`; checklist công việc tại `/tasks/{id}/checklist`; `GET|POST /documents`, `GET /documents/{id}/download`, `DELETE /documents/{id}`.
 - Báo cáo: `GET /reports` nhận bộ lọc `from`, `to`, `department`. Web xuất CSV có thể mở bằng Excel và dùng chức năng in của trình duyệt để lưu PDF. Tệp tài liệu lưu trong MongoDB, tối đa 8 MB mỗi tệp.
 - Trợ lý nội bộ: `POST /assistant/chat` (cần quyền `ai.view`) trả lời câu hỏi hướng dẫn và một số truy vấn theo quy tắc nội bộ.
+- Thông báo: `GET /notifications`, `POST /notifications/read`; dữ liệu được lưu riêng theo người dùng/tổ chức và tự hết hạn sau 90 ngày.
 - Ủy quyền: `GET|POST /delegations`, `GET /delegations/options`, `DELETE /delegations/{id}` (thu hồi).
 - Quản trị: `GET /overview`; `GET /members`, `PATCH /members/{userId}`, `PUT /members/{userId}/roles`; `GET|POST /invitations`, `DELETE /invitations/{id}`; `GET|POST /roles`, `PUT|DELETE /roles/{id}`, `GET /permission-catalog`; `GET /audit-logs`.
 - Quản trị nền tảng: `POST /api/platform/auth/bootstrap` (khởi tạo một lần bằng `PlatformAdmin__BootstrapToken`), `POST /api/platform/auth/login`; các endpoint yêu cầu platform token gồm `GET /api/platform/me`, `GET /api/platform/organizations`, `PATCH /api/platform/organizations/{id}/status`, `GET|POST /api/platform/administrators`, `PATCH /api/platform/administrators/{id}/status`, `GET /api/platform/audit`.

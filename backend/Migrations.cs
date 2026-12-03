@@ -22,7 +22,13 @@ public static class DataMigrations
         await ApplyDecisionPermissionsAsync(db, logger);
         await RunOnceAsync(db, logger, "2026-12-owner-business-permissions", async () =>
         {
-            // Vai trò Owner không chỉnh sửa được trên giao diện nên ghi đè an toàn.
+            // Giữ mã migration cũ; OwnerPermissions hiện chỉ gồm quyền quản trị.
+            await db.Roles.UpdateManyAsync(x => x.Key == RoleKeys.Owner,
+                Builders<DeskRole>.Update.Set(x => x.Permissions, PermissionCatalog.Normalize(DefaultRoles.OwnerPermissions)));
+        });
+        await RunOnceAsync(db, logger, "2026-12-owner-admin-only-permissions", async () =>
+        {
+            // Sửa cả các tổ chức đã chạy migration cũ cấp thêm quyền nghiệp vụ cho Owner.
             await db.Roles.UpdateManyAsync(x => x.Key == RoleKeys.Owner,
                 Builders<DeskRole>.Update.Set(x => x.Permissions, PermissionCatalog.Normalize(DefaultRoles.OwnerPermissions)));
         });

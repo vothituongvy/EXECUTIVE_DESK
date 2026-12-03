@@ -276,6 +276,20 @@ public sealed class GoogleOAuthState
     public DateTime ExpiresAt { get; set; }
 }
 
+public sealed class DeskNotification
+{
+    [BsonId] public string Id { get; set; } = ObjectId.GenerateNewId().ToString();
+    public string OrganizationId { get; set; } = "";
+    public string UserId { get; set; } = "";
+    public string Category { get; set; } = "";
+    public string EventName { get; set; } = "";
+    public string TargetId { get; set; } = "";
+    public string PayloadJson { get; set; } = "{}";
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime? ReadAt { get; set; }
+    public DateTime ExpiresAt { get; set; }
+}
+
 public static class ApprovalStatuses
 {
     public const string Pending = "pending";

@@ -218,5 +218,6 @@ app.MapExportEndpoints();
 app.MapTwoFactorEndpoints();
 app.MapDecisionEndpoints();
 app.MapGoogleCalendarEndpoints();
+app.MapNotificationEndpoints();
 app.MapHub<OrganizationHub>("/hubs/organization").RequireAuthorization("TenantUser");
 app.Run();

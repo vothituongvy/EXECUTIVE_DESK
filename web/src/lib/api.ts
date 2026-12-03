@@ -170,6 +170,14 @@ export type Meeting = {
   canManage: boolean;
 };
 
+export type NotificationItem = {
+  id: string;
+  eventName: string;
+  payload: Record<string, unknown>;
+  createdAt: string;
+  readAt: string | null;
+};
+
 export type Approval = {
   id: string;
   title: string;

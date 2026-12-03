@@ -22,7 +22,7 @@ import { useLanguage } from "@/lib/i18n";
 export const APP_VERSION = "1.0.0";
 
 export type NavItem = { id: Section; label: string; icon: IconName; badge?: number; badgeTone?: "red" | "amber" };
-export type Activity = { id: number; text: string; icon: IconName; at: Date; section?: Section };
+export type Activity = { id: number | string; text: string; icon: IconName; at: Date; section?: Section };
 export type QuickAction = { label: string; icon: IconName; target: Section };
 
 // ═════════════ 1. HEADER ═════════════

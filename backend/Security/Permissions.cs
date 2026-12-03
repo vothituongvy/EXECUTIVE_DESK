@@ -187,26 +187,14 @@ public static class DefaultRoles
         "audit.view", "delegations.view", "delegations.manage", "settings.view", "settings.manage"
     ];
 
-    /// <summary>Owner thường cũng là người dùng chính ở tổ chức nhỏ: có toàn quyền nghiệp vụ trong tổ chức.</summary>
-    public static readonly string[] OwnerBusiness =
-    [
-        "dashboard.view",
-        "tasks.view", "tasks.create", "tasks.update", "tasks.assign", "tasks.delete",
-        "meetings.view", "meetings.create", "meetings.update", "meetings.delete",
-        "approvals.view", "approvals.create", "approvals.approve", "approvals.reject",
-        "decisions.view", "decisions.create",
-        "documents.view", "documents.create", "documents.update", "documents.delete",
-        "reports.view", "reports.export",
-        "calendar.view", "calendar.manage", "ai.view"
-    ];
-
-    public static string[] OwnerPermissions => [.. OrgAdministration, "members.delete", "settings.delete", .. OwnerBusiness];
+    /// <summary>Chủ sở hữu quản trị tổ chức; quyền nghiệp vụ chỉ đến từ vai trò nghiệp vụ riêng.</summary>
+    public static string[] OwnerPermissions => [.. OrgAdministration, "members.delete", "settings.delete"];
 
     public static DeskRole[] Create(string organizationId) =>
     [
         // ── Quản trị tổ chức: cấu hình, KHÔNG mặc định đọc dữ liệu nghiệp vụ ──
         Role(organizationId, RoleKeys.Owner, "Organization Owner", "organization",
-            "Chủ sở hữu tổ chức: toàn quyền cấu hình, chỉ định quản trị viên và toàn quyền nghiệp vụ trong tổ chức.",
+            "Chủ sở hữu tổ chức: toàn quyền cấu hình và quản lý thành viên; không mặc định có quyền xem dữ liệu nghiệp vụ.",
             OwnerPermissions),
         Role(organizationId, RoleKeys.OrgAdmin, "Organization Admin", "organization",
             "Quản lý thành viên, phòng ban, vai trò, quy trình và cấu hình của tổ chức.",

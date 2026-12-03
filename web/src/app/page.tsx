@@ -18,7 +18,7 @@ import { GuidePage } from "@/components/guides";
 import { NotificationSettings, SettingsPage } from "@/components/settings";
 import { Activity, Footer, Header, NavItem, QuickAction, Sidebar } from "@/components/shell";
 import { ErrorBox, Loading } from "@/components/ui";
-import { ApiError, apiUrl, createClient, Home, loadSession, Me, Person, publicPost, saveSession, Session, WebLoginResult } from "@/lib/api";
+import { ApiError, apiUrl, createClient, Home, loadSession, Me, NotificationItem, Person, publicPost, saveSession, Session, WebLoginResult } from "@/lib/api";
 import { LanguageProvider, useLanguage } from "@/lib/i18n";
 import { can } from "@/lib/permissions";
 import { connectHub } from "@/lib/realtime";
@@ -128,6 +128,52 @@ function Workspace({ session, onSession, onSignOut }: { session: Session; onSess
     setToasts((list) => [...list.slice(-3), { id, text, tone }]);
     setTimeout(() => setToasts((list) => list.filter((t) => t.id !== id)), 5000);
   }, []);
+  const notificationMessage = useCallback((name: string, payload: Record<string, unknown>):
+    [string, IconName, Section, keyof NotificationSettings] | null => {
+    const text = (value: unknown) => typeof value === "string" ? value : "";
+    const title = text(payload.title);
+    switch (name) {
+      case "task.assigned": return [`${t("Bạn được giao việc:")} ${title}`, "tasks", "tasks", "tasks"];
+      case "task.updated": return [`${t("Công việc")} “${title}” ${t("vừa được cập nhật")}`, "tasks", "tasks", "tasks"];
+      case "project.added": return [`${t("Bạn được thêm vào dự án")} “${title}”`, "grid", "projects", "tasks"];
+      case "task.commented": return [`${text(payload.by)} ${t("bình luận trong")} “${title}”: ${text(payload.excerpt)}`, "tasks", "tasks", "tasks"];
+      case "meeting.invited": return [`${text(payload.organizer)} ${t("mời bạn họp:")} ${title}`, "calendar", "meetings", "meetings"];
+      case "meeting.updated": return [`${t("Cuộc họp")} “${title}” ${t("đổi thời gian")}`, "calendar", "meetings", "meetings"];
+      case "meeting.cancelled": return [`${t("Cuộc họp")} “${title}” ${t("đã bị hủy")}`, "calendar", "meetings", "meetings"];
+      case "meeting.response": return [`${t("Có phản hồi lời mời họp:")} ${title}`, "calendar", "meetings", "meetings"];
+      case "approval.requested": return [`${t("Đề xuất mới chờ duyệt:")} ${title}`, "approval", "approvals", "approvals"];
+      case "approval.decided": return [`${t("Đề xuất")} “${title}” ${t("đã được xử lý")}`, "approval", "approvals", "approvals"];
+      case "delegation.created": return [t("Bạn vừa được ủy quyền mới"), "delegation", "delegations", "delegations"];
+      default: return null;
+    }
+  }, [t]);
+  const fetchNotifications = useCallback(async () => {
+    const categories = (Object.keys(notificationSettings) as (keyof NotificationSettings)[])
+      .filter((category) => notificationSettings[category]);
+    if (categories.length === 0) return { items: [] as NotificationItem[], unread: 0 };
+    const query = new URLSearchParams();
+    categories.forEach((category) => query.append("categories", category));
+    return client.get<{ items: NotificationItem[]; unread: number }>(`/notifications?${query.toString()}`);
+  }, [client, notificationSettings]);
+  const toActivities = useCallback((items: NotificationItem[]) => items.flatMap((item) => {
+      const message = notificationMessage(item.eventName, item.payload);
+      if (!message) return [];
+      const [text, icon, section] = message;
+      return [{ id: item.id, text, icon, section, at: new Date(item.createdAt) }];
+  }), [notificationMessage]);
+  const loadNotifications = useCallback(async () => {
+    const response = await fetchNotifications();
+    setActivity(toActivities(response.items));
+    setUnread(response.unread);
+  }, [fetchNotifications, toActivities]);
+  const markNotificationsRead = useCallback(() => {
+    const categories = (Object.keys(notificationSettings) as (keyof NotificationSettings)[])
+      .filter((category) => notificationSettings[category]);
+    if (categories.length === 0) return;
+    void client.post("/notifications/read", { categories })
+      .then(loadNotifications)
+      .catch((cause: unknown) => toast(cause instanceof Error ? cause.message : t("Không thể cập nhật thông báo."), "error"));
+  }, [client, loadNotifications, notificationSettings, t, toast]);
   useEffect(() => {
     if (googleCalendarResult) {
       const url = new URL(window.location.href);
@@ -153,6 +199,17 @@ function Workspace({ session, onSession, onSignOut }: { session: Session; onSess
     window.localStorage.setItem(notificationStorageKey, JSON.stringify(notificationSettings));
   }, [client, notificationSettings, notificationStorageKey]);
   const refresh = useCallback(() => setTick((t) => t + 1), []);
+  useEffect(() => {
+    let active = true;
+    void fetchNotifications().then((response) => {
+      if (!active) return;
+      setActivity(toActivities(response.items));
+      setUnread(response.unread);
+    }).catch((cause: unknown) => {
+      if (active) toast(cause instanceof Error ? cause.message : t("Không tải được thông báo."), "error");
+    });
+    return () => { active = false; };
+  }, [fetchNotifications, toActivities, t, toast]);
   // Hồ sơ + danh bạ. Tải lại khi quyền thay đổi.
   const [profileVersion, setProfileVersion] = useState(0);
   useEffect(() => {
@@ -197,38 +254,26 @@ function Workspace({ session, onSession, onSignOut }: { session: Session; onSess
     };
   }, [client, hasProfile, isGuest, tick]);
 
-  // Realtime: thông báo đúng người, lưu vào chuông thông báo, tự tải lại dữ liệu.
+  // Realtime: thông báo đúng người, cập nhật chuông đã được lưu ở máy chủ.
   useEffect(() => {
-    const messages: Record<string, (p: Record<string, unknown>) => [string, IconName, Section, keyof NotificationSettings]> = {
-      "task.assigned": (p) => [`${t("Bạn được giao việc:")} ${p.title}`, "tasks", "tasks", "tasks"],
-      "task.updated": (p) => [`${t("Công việc")} “${p.title}” ${t("vừa được cập nhật")}`, "tasks", "tasks", "tasks"],
-      "project.added": (p) => [`${t("Bạn được thêm vào dự án")} “${p.title}”`, "grid", "projects", "tasks"],
-      "task.commented": (p) => [`${p.by} ${t("bình luận trong")} “${p.title}”: ${p.excerpt}`, "tasks", "tasks", "tasks"],
-      "meeting.invited": (p) => [`${p.organizer} ${t("mời bạn họp:")} ${p.title}`, "calendar", "meetings", "meetings"],
-      "meeting.updated": (p) => [`${t("Cuộc họp")} “${p.title}” ${t("đổi thời gian")}`, "calendar", "meetings", "meetings"],
-      "meeting.cancelled": (p) => [`${t("Cuộc họp")} “${p.title}” ${t("đã bị hủy")}`, "calendar", "meetings", "meetings"],
-      "approval.requested": (p) => [`${t("Đề xuất mới chờ duyệt:")} ${p.title}`, "approval", "approvals", "approvals"],
-      "approval.decided": (p) => [`${t("Đề xuất")} “${p.title}” ${t("đã được xử lý")}`, "approval", "approvals", "approvals"],
-      "delegation.created": () => [t("Bạn vừa được ủy quyền mới"), "delegation", "delegations", "delegations"],
-    };
     return connectHub(apiUrl, session.accessToken, (name, payload) => {
       if (name === "permissions.changed" || name === "delegation.created") setProfileVersion((v) => v + 1);
       if (name === "organization.suspended") {
         onSignOut();
         return;
       }
-      const info = messages[name]?.((payload ?? {}) as Record<string, unknown>);
+      const info = notificationMessage(name, (payload ?? {}) as Record<string, unknown>);
       if (info) {
-        const [text, icon, target, category] = info;
+        const [text, , , category] = info;
         if (notificationSettingsRef.current[category]) {
           toast(text, "info");
-          setActivity((list) => [{ id: ++counter.current, text, icon, at: new Date(), section: target }, ...list].slice(0, 20));
-          setUnread((n) => n + 1);
+          void loadNotifications().catch((cause: unknown) =>
+            toast(cause instanceof Error ? cause.message : t("Không tải được thông báo."), "error"));
         }
       }
       refresh();
     });
-  }, [session.accessToken, toast, refresh, t, onSignOut]);
+  }, [session.accessToken, loadNotifications, notificationMessage, toast, refresh, t, onSignOut]);
 
   const signOutAndUnsubscribe = useCallback(() => {
     void disablePush(client);
@@ -298,7 +343,7 @@ function Workspace({ session, onSession, onSignOut }: { session: Session; onSess
             quickCreate={quickCreate}
             activity={activity}
             unread={unread}
-            onReadAll={() => setUnread(0)}
+            onReadAll={markNotificationsRead}
             navigate={navigate}
             onSwitchOrg={switchOrganization}
             onSignOut={signOutAndUnsubscribe}

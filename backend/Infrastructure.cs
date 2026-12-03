@@ -2,6 +2,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using ExecutiveDesk.Api.Security;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.IdentityModel.Tokens;
@@ -27,6 +28,7 @@ public sealed class DeskDb(IMongoDatabase database)
     public IMongoCollection<DeskMeeting> Meetings => database.GetCollection<DeskMeeting>("meetings");
     public IMongoCollection<GoogleCalendarCredential> GoogleCalendarCredentials => database.GetCollection<GoogleCalendarCredential>("google_calendar_credentials");
     public IMongoCollection<GoogleOAuthState> GoogleOAuthStates => database.GetCollection<GoogleOAuthState>("google_oauth_states");
+    public IMongoCollection<DeskNotification> Notifications => database.GetCollection<DeskNotification>("notifications");
     public IMongoCollection<DeskApproval> Approvals => database.GetCollection<DeskApproval>("approvals");
     public IMongoCollection<PushToken> PushTokens => database.GetCollection<PushToken>("push_tokens");
     public IMongoCollection<DeskDepartment> Departments => database.GetCollection<DeskDepartment>("departments");
@@ -94,6 +96,11 @@ public sealed class DeskDb(IMongoDatabase database)
             Builders<GoogleOAuthState>.IndexKeys.Ascending(x => x.StateHash), new CreateIndexOptions { Unique = true }));
         await GoogleOAuthStates.Indexes.CreateOneAsync(new CreateIndexModel<GoogleOAuthState>(
             Builders<GoogleOAuthState>.IndexKeys.Ascending(x => x.ExpiresAt), new CreateIndexOptions { ExpireAfter = TimeSpan.Zero }));
+        await Notifications.Indexes.CreateOneAsync(new CreateIndexModel<DeskNotification>(
+            Builders<DeskNotification>.IndexKeys.Ascending(x => x.OrganizationId).Ascending(x => x.UserId)
+                .Ascending(x => x.Category).Descending(x => x.CreatedAt)));
+        await Notifications.Indexes.CreateOneAsync(new CreateIndexModel<DeskNotification>(
+            Builders<DeskNotification>.IndexKeys.Ascending(x => x.ExpiresAt), new CreateIndexOptions { ExpireAfter = TimeSpan.Zero }));
         await Approvals.Indexes.CreateOneAsync(new CreateIndexModel<DeskApproval>(
             Builders<DeskApproval>.IndexKeys.Ascending(x => x.OrganizationId).Ascending(x => x.ApproverId).Ascending(x => x.Status)));
     }
@@ -232,15 +239,44 @@ public sealed class OrganizationHub(AccessControl access) : Hub
 }
 
 /// <summary>Gửi thông báo thời gian thực tới đúng người. Không gửi dữ liệu nghiệp vụ cho cả tổ chức.</summary>
-public sealed class Notifier(IHubContext<OrganizationHub> hub, PushSender push, ILogger<Notifier> logger)
+public sealed class Notifier(DeskDb db, IHubContext<OrganizationHub> hub, PushSender push, ILogger<Notifier> logger)
 {
     public static string OrgGroup(string organizationId) => $"org:{organizationId}";
     public static string UserGroup(string organizationId, string userId) => $"user:{organizationId}:{userId}";
 
-    public Task ToUsersAsync(string organizationId, IEnumerable<string> userIds, string eventName, object payload)
+    public async Task ToUsersAsync(string organizationId, IEnumerable<string> userIds, string eventName, object payload)
     {
         var ids = userIds.Where(x => !string.IsNullOrEmpty(x)).Distinct().ToArray();
-        if (ids.Length == 0) return Task.CompletedTask;
+        if (ids.Length == 0) return;
+        var notificationCategory = PushCategories.FromEvent(eventName);
+        if (notificationCategory is not null)
+        {
+            var payloadJson = JsonSerializer.Serialize(payload, JsonSerializerOptions.Web);
+            var targetId = ReadTargetId(payloadJson);
+            var notifications = ids.Select(userId => new DeskNotification
+            {
+                Id = eventName == "meeting.invited" && targetId.Length > 0
+                    ? NotificationStorage.MeetingInviteId(organizationId, userId, targetId)
+                    : Guid.NewGuid().ToString("N"),
+                OrganizationId = organizationId,
+                UserId = userId,
+                Category = notificationCategory,
+                EventName = eventName,
+                TargetId = targetId,
+                PayloadJson = payloadJson,
+                CreatedAt = DateTime.UtcNow,
+                ExpiresAt = DateTime.UtcNow.AddDays(90)
+            }).ToArray();
+            if (eventName == "meeting.invited" && targetId.Length > 0)
+            {
+                foreach (var notification in notifications)
+                    await NotificationStorage.UpsertMeetingInviteAsync(db, notification);
+            }
+            else
+            {
+                await db.Notifications.InsertManyAsync(notifications);
+            }
+        }
         if (push.Enabled && PushCategories.FromEvent(eventName) is { } category
             && PushCategories.Describe(eventName, payload) is { } message)
         {
@@ -258,7 +294,17 @@ public sealed class Notifier(IHubContext<OrganizationHub> hub, PushSender push, 
             });
         }
         var groups = ids.Select(id => UserGroup(organizationId, id)).ToArray();
-        return hub.Clients.Groups(groups).SendAsync(eventName, payload);
+        await hub.Clients.Groups(groups).SendAsync(eventName, payload);
+    }
+
+    private static string ReadTargetId(string payloadJson)
+    {
+        using var payload = JsonDocument.Parse(payloadJson);
+        return payload.RootElement.ValueKind == JsonValueKind.Object
+            && payload.RootElement.TryGetProperty("id", out var id)
+            && id.ValueKind == JsonValueKind.String
+                ? id.GetString() ?? ""
+                : "";
     }
 
     /// <summary>Chỉ dùng cho tín hiệu không chứa dữ liệu nhạy cảm (VD: "quyền đã thay đổi, hãy tải lại").</summary>
